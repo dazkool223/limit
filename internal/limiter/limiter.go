@@ -29,6 +29,7 @@ const (
 type Decision struct {
 	Allowed    bool
 	Remaining  int           // whole tokens left
+	Extra      int           // tokens taken on top of this one, for the caller to spend
 	RetryAfter time.Duration // zero when allowed
 	Source     Source
 }

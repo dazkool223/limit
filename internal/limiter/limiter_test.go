@@ -208,7 +208,11 @@ func (f *fakeShared) Allow(ctx context.Context, _ string) (Decision, error) {
 	return Decision{Allowed: true, Source: SourceRedis}, ctx.Err()
 }
 
-func resilient(shared Limiter, mode FailureMode) *Resilient {
+func (f *fakeShared) AllowBatch(ctx context.Context, key string, _ int) (Decision, error) {
+	return f.Allow(ctx, key)
+}
+
+func resilient(shared BatchLimiter, mode FailureMode) *Resilient {
 	return NewResilient(shared, Config{Rate: 0.003, Burst: 30}, ResilientOptions{
 		Mode: mode, Instances: 3, Timeout: 20 * time.Millisecond,
 		Threshold: 3, Cooldown: time.Minute, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),

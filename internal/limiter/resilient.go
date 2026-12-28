@@ -31,7 +31,7 @@ func ParseFailureMode(s string) (FailureMode, error) {
 // Resilient asks the shared limiter first and applies a FailureMode when it
 // cannot answer. It never returns an error.
 type Resilient struct {
-	shared  Limiter
+	shared  BatchLimiter
 	local   *Local
 	mode    FailureMode
 	timeout time.Duration
@@ -48,7 +48,7 @@ type ResilientOptions struct {
 	Logger    *slog.Logger
 }
 
-func NewResilient(shared Limiter, cfg Config, o ResilientOptions) *Resilient {
+func NewResilient(shared BatchLimiter, cfg Config, o ResilientOptions) *Resilient {
 	return &Resilient{
 		shared:  shared,
 		local:   NewLocal(cfg.Share(o.Instances)),
@@ -60,15 +60,21 @@ func NewResilient(shared Limiter, cfg Config, o ResilientOptions) *Resilient {
 }
 
 func (r *Resilient) Allow(ctx context.Context, key string) (Decision, error) {
+	return r.AllowBatch(ctx, key, 1)
+}
+
+// AllowBatch asks the shared limiter for up to n tokens. A fallback decision
+// always covers one.
+func (r *Resilient) AllowBatch(ctx context.Context, key string, n int) (Decision, error) {
 	probe, ok := r.breaker.acquire()
 	switch {
 	case probe:
 		// Test the water in the background. If this request waited for the
 		// answer, a few users per second would pay the full timeout for as long
-		// as the outage lasts.
-		go r.askShared(ctx, key, probe)
+		// as the outage lasts. Nobody sees the answer, so take a single token.
+		go r.askShared(ctx, key, 1, probe)
 	case ok:
-		if d, err := r.askShared(ctx, key, probe); err == nil {
+		if d, err := r.askShared(ctx, key, n, probe); err == nil {
 			return d, nil
 		}
 	}
@@ -88,10 +94,10 @@ func (r *Resilient) Allow(ctx context.Context, key string) (Decision, error) {
 // It detaches from the request's cancellation. Otherwise clients hanging up
 // would look like Redis failures and could open the breaker. The timeout still
 // bounds the call.
-func (r *Resilient) askShared(ctx context.Context, key string, probe bool) (Decision, error) {
+func (r *Resilient) askShared(ctx context.Context, key string, n int, probe bool) (Decision, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.timeout)
 	defer cancel()
-	d, err := r.shared.Allow(ctx, key)
+	d, err := r.shared.AllowBatch(ctx, key, n)
 	if r.breaker.report(probe, err) {
 		if err != nil {
 			r.log.Warn("redis unavailable, using fallback", "mode", r.mode, "err", err)

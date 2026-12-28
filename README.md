@@ -85,6 +85,21 @@ The load generator starts each request on schedule even if earlier ones are stil
 
 `make race latency demo graphs` measures everything again and redraws the graphs from [`docs/data`](docs/data).
 
+### Leasing
+
+By default every request asks Redis. With `LEASE_TOKENS=8`, each instance takes up to 8 tokens per call and spends them from memory. It also remembers a refusal until the next token is due.
+
+```sh
+LEASE_TOKENS=8 docker compose up -d --build --wait
+```
+
+Tokens leave the shared bucket before they are spent, so the instances still cannot overspend it together. The costs are in the timing:
+
+- An instance can hold tokens while the bucket refills, so a short window can allow one extra lease per instance.
+- One instance can refuse a client while another still holds tokens for it.
+
+A lease is capped so that all instances together hold at most half the burst. With the default settings the cap is 8.
+
 ## Known limits
 
 - **Each outage lets through extra bursts.** The local buckets start full, and a restarted Redis has forgotten everything, which also means full buckets. That is up to two bursts per outage, plus a short overlap while instances switch back one by one. The load test allows for this when you pass `-outages 1`.

@@ -1,9 +1,10 @@
--- Token bucket, one request = one token.
+-- Token bucket. A call takes one token, or a batch of up to ARGV[3].
 --
 -- KEYS[1]  bucket key
 -- ARGV[1]  refill rate, tokens per second
 -- ARGV[2]  burst, the bucket's capacity
--- returns  {allowed 0|1, whole tokens remaining, microseconds until a token}
+-- ARGV[3]  most tokens to take, at least 1
+-- returns  {tokens taken, whole tokens remaining, microseconds until a token}
 --
 -- Redis runs a script to completion before it touches any other command. The
 -- read, the arithmetic and the write below are therefore one indivisible step,
@@ -11,6 +12,7 @@
 
 local rate  = tonumber(ARGV[1])
 local burst = tonumber(ARGV[2])
+local want  = tonumber(ARGV[3])
 
 -- Use Redis's clock, not the caller's. App servers disagree about the time, and
 -- a fast clock would mint tokens for everyone.
@@ -31,11 +33,12 @@ if tokens < 1 then
   return {0, 0, math.ceil((1 - tokens) * 1000000 / rate)}
 end
 
-tokens = tokens - 1
+local take = math.min(want, math.floor(tokens))
+tokens = tokens - take
 redis.call('HSET', KEYS[1], 'tokens', tokens, 'ts', now)
 -- Once the bucket has refilled, the key says the same thing as no key at all.
 -- Expire it then, so idle clients cost no memory.
 redis.call('PEXPIRE', KEYS[1], math.ceil((burst - tokens) / rate * 1000) + 1000)
 
 -- Lua numbers become integers on the way out, so floor explicitly.
-return {1, math.floor(tokens), 0}
+return {take, math.floor(tokens), 0}

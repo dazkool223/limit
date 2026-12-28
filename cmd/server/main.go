@@ -33,6 +33,7 @@ func run() error {
 	instance := env.str("INSTANCE", "app")
 	cfg := limiter.Config{Rate: env.positive("RATE", 100), Burst: env.positive("BURST", 50)}
 	instances := int(env.positive("INSTANCES", 3))
+	lease := int(env.positive("LEASE_TOKENS", 1))
 	timeout := env.duration("REDIS_TIMEOUT", 50*time.Millisecond)
 	cooldown := env.duration("BREAKER_COOLDOWN", 500*time.Millisecond)
 	threshold := int(env.positive("BREAKER_THRESHOLD", 5))
@@ -46,10 +47,15 @@ func run() error {
 
 	client := limiter.NewClient(redisAddr, timeout)
 	defer client.Close()
-	shared := limiter.NewResilient(limiter.NewRedis(client, cfg), cfg, limiter.ResilientOptions{
+	resilient := limiter.NewResilient(limiter.NewRedis(client, cfg), cfg, limiter.ResilientOptions{
 		Mode: mode, Instances: instances, Timeout: timeout,
 		Threshold: threshold, Cooldown: cooldown, Logger: log,
 	})
+
+	var shared limiter.Limiter = resilient
+	if lease = cfg.LeaseSize(lease, instances); lease > 1 {
+		shared = limiter.NewLeased(resilient, cfg, instances, lease)
+	}
 
 	hello := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, "hello from %s\n", instance)
@@ -75,7 +81,7 @@ func run() error {
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
-	log.Info("listening", "addr", addr, "rate", cfg.Rate, "burst", cfg.Burst, "failure_mode", mode)
+	log.Info("listening", "addr", addr, "rate", cfg.Rate, "burst", cfg.Burst, "failure_mode", mode, "lease_tokens", lease)
 
 	select {
 	case err := <-done:

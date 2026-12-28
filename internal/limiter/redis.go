@@ -28,7 +28,12 @@ func NewRedis(client redis.Scripter, cfg Config) *Redis {
 }
 
 func (r *Redis) Allow(ctx context.Context, key string) (Decision, error) {
-	res, err := tokenBucket.Run(ctx, r.client, []string{"rl:" + key}, r.cfg.Rate, r.cfg.Burst).Int64Slice()
+	return r.AllowBatch(ctx, key, 1)
+}
+
+// AllowBatch takes up to n tokens in one round trip.
+func (r *Redis) AllowBatch(ctx context.Context, key string, n int) (Decision, error) {
+	res, err := tokenBucket.Run(ctx, r.client, []string{"rl:" + key}, r.cfg.Rate, r.cfg.Burst, n).Int64Slice()
 	if err != nil {
 		return Decision{}, fmt.Errorf("token bucket script: %w", err)
 	}
@@ -36,8 +41,9 @@ func (r *Redis) Allow(ctx context.Context, key string) (Decision, error) {
 		return Decision{}, fmt.Errorf("token bucket script: want 3 values, got %d", len(res))
 	}
 	return Decision{
-		Allowed:    res[0] == 1,
+		Allowed:    res[0] > 0,
 		Remaining:  int(res[1]),
+		Extra:      max(0, int(res[0])-1),
 		RetryAfter: time.Duration(res[2]) * time.Microsecond,
 		Source:     SourceRedis,
 	}, nil
