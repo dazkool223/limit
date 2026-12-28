@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 500" role="img" aria-label="Killing Redis does not lift the limit" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+<rect width="860" height="500" rx="8" fill="#ffffff"/>
+<text x="24.0" y="34.0" text-anchor="start" fill="#191919" font-size="17" font-weight="600">Killing Redis does not lift the limit</text>
+<text x="24.0" y="55.0" text-anchor="start" fill="#666666" >One client sends about 600 requests per second through three instances. Each point is one second.</text>
+<rect x="257.8" y="100.0" width="274.6" height="170.0" fill="#f3f3f3"/>
+<rect x="257.8" y="335.0" width="274.6" height="110.0" fill="#f3f3f3"/>
+<text x="395.1" y="118.0" text-anchor="middle" fill="#666666" >Redis down, local fallback deciding</text>
+<text x="24.0" y="88.0" text-anchor="start" fill="#191919" font-weight="600">Requests allowed per second</text>
+<line x1="64.0" x2="710.0" y1="270.0" y2="270.0" stroke="#e6e6e6"/>
+<text x="56.0" y="274.0" text-anchor="end" fill="#666666" >0</text>
+<line x1="64.0" x2="710.0" y1="227.5" y2="227.5" stroke="#e6e6e6"/>
+<text x="56.0" y="231.5" text-anchor="end" fill="#666666" >50</text>
+<line x1="64.0" x2="710.0" y1="185.0" y2="185.0" stroke="#e6e6e6"/>
+<text x="56.0" y="189.0" text-anchor="end" fill="#666666" >100</text>
+<line x1="64.0" x2="710.0" y1="142.5" y2="142.5" stroke="#e6e6e6"/>
+<text x="56.0" y="146.5" text-anchor="end" fill="#666666" >150</text>
+<line x1="64.0" x2="710.0" y1="100.0" y2="100.0" stroke="#e6e6e6"/>
+<text x="56.0" y="104.0" text-anchor="end" fill="#666666" >200</text>
+<line x1="64.0" x2="710.0" y1="185.0" y2="185.0" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="720.0" y="189.0" text-anchor="start" fill="#666666" >limit: 100/s</text>
+<text x="24.0" y="323.0" text-anchor="start" fill="#191919" font-weight="600">p99 latency, ms</text>
+<line x1="64.0" x2="710.0" y1="445.0" y2="445.0" stroke="#e6e6e6"/>
+<text x="56.0" y="449.0" text-anchor="end" fill="#666666" >0</text>
+<line x1="64.0" x2="710.0" y1="390.0" y2="390.0" stroke="#e6e6e6"/>
+<text x="56.0" y="394.0" text-anchor="end" fill="#666666" >40</text>
+<line x1="64.0" x2="710.0" y1="335.0" y2="335.0" stroke="#e6e6e6"/>
+<text x="56.0" y="339.0" text-anchor="end" fill="#666666" >80</text>
+<text x="217.4" y="465.0" text-anchor="middle" fill="#666666" >10s</text>
+<text x="378.9" y="465.0" text-anchor="middle" fill="#666666" >20s</text>
+<text x="540.4" y="465.0" text-anchor="middle" fill="#666666" >30s</text>
+<text x="701.9" y="465.0" text-anchor="middle" fill="#666666" >40s</text>
+<polyline points="72.1,143.3 88.2,185.8 104.4,184.2 120.5,185.0 136.7,185.8 152.8,185.0 169.0,184.2 185.1,185.0 201.3,185.0 217.4,185.0 233.6,185.0 249.7,185.0 265.9,147.6 282.0,185.8 298.2,185.8 314.3,183.3 330.5,185.8 346.6,185.8 362.8,183.3 378.9,185.8 395.1,185.8 411.2,185.0 427.4,184.2 443.5,185.8 459.7,185.8 475.8,183.3 492.0,185.8 508.1,124.7 524.3,174.8 540.4,185.0 556.6,185.0 572.7,185.0 588.9,185.0 605.0,185.0 621.2,185.0 637.3,185.0 653.5,185.0 669.6,185.0 685.8,185.0 701.9,185.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="72.1,441.5 88.2,441.6 104.4,441.3 120.5,442.1 136.7,442.0 152.8,442.2 169.0,441.4 185.1,442.1 201.3,440.7 217.4,442.2 233.6,442.0 249.7,442.2 265.9,372.3 282.0,442.6 298.2,442.6 314.3,442.5 330.5,442.5 346.6,442.5 362.8,442.5 378.9,442.1 395.1,442.5 411.2,442.3 427.4,442.4 443.5,442.4 459.7,442.6 475.8,441.9 492.0,442.7 508.1,442.4 524.3,442.2 540.4,441.9 556.6,441.6 572.7,442.1 588.9,442.4 605.0,442.1 621.2,442.2 637.3,441.2 653.5,442.3 669.6,441.7 685.8,442.4 701.9,442.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
