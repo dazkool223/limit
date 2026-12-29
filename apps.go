@@ -34,14 +34,29 @@ const (
 // ErrCutOff means a running call must stop. The wrapped error says why.
 var ErrCutOff = errors.New("limit: call cut off")
 
-// callTTL is how long a call can go without Use before its hold is released.
-const callTTL = 2 * time.Minute
+const (
+	// callTTL is how long a call's hold lasts after it was last renewed.
+	callTTL = 2 * time.Minute
+
+	// renewEvery is the least time between renewals, so that a stream of small
+	// Use calls does not turn into a stream of store calls.
+	renewEvery = 10 * time.Second
+)
 
 // Apps limits calls from several apps, each with its own limit and mode. It is
 // safe for concurrent use.
 type Apps struct {
 	limiter *Limiter
 	apps    map[string]app
+	now     func() time.Time
+}
+
+// Option changes how Apps behaves.
+type Option func(*Apps)
+
+// WithClock replaces time.Now, for tests and simulations.
+func WithClock(now func() time.Time) Option {
+	return func(a *Apps) { a.now = now }
 }
 
 type app struct {
@@ -74,12 +89,12 @@ func newApp(l Limit, mode Mode) (app, error) {
 }
 
 // LoadApps reads a YAML config file. See ParseApps.
-func LoadApps(path string, store Store) (*Apps, error) {
+func LoadApps(path string, store Store, opts ...Option) (*Apps, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("limit: %w", err)
 	}
-	return ParseApps(data, store)
+	return ParseApps(data, store, opts...)
 }
 
 // ParseApps reads a YAML config. Each app has a limit, written as an amount per
@@ -91,7 +106,7 @@ func LoadApps(path string, store Store) (*Apps, error) {
 //	  invoices:
 //	    limit: 30000/min
 //	    mode: strict
-func ParseApps(data []byte, store Store) (*Apps, error) {
+func ParseApps(data []byte, store Store, opts ...Option) (*Apps, error) {
 	var cfg struct {
 		Apps map[string]struct {
 			Limit string
@@ -133,7 +148,11 @@ func ParseApps(data []byte, store Store) (*Apps, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Apps{limiter: limiter, apps: apps}, nil
+	a := &Apps{limiter: limiter, apps: apps, now: time.Now}
+	for _, opt := range opts {
+		opt(a)
+	}
+	return a, nil
 }
 
 func parseLimit(s string) (Limit, error) {
@@ -157,11 +176,12 @@ func (a *Apps) Start(ctx context.Context, appName, key string) (*Call, error) {
 	if !ok {
 		return nil, fmt.Errorf("limit: unknown app %q", appName)
 	}
+	renewed := a.now()
 	lease, err := a.limiter.Reserve(ctx, cfg.initial, appName+"/"+key)
 	if err != nil {
 		return nil, err
 	}
-	return &Call{app: cfg, lease: lease}, nil
+	return &Call{app: cfg, lease: lease, now: a.now, renewed: renewed}, nil
 }
 
 // Call is one admitted call. End it with Close or Settle. It is safe for
@@ -169,11 +189,13 @@ func (a *Apps) Start(ctx context.Context, appName, key string) (*Call, error) {
 type Call struct {
 	app   app
 	lease *Lease
+	now   func() time.Time
 
-	mu     sync.Mutex
-	used   int64
-	cut    error // set once the call has been cut off
-	closed bool
+	mu      sync.Mutex
+	used    int64
+	renewed time.Time // when the lease's TTL last restarted
+	cut     error     // set once the call has been cut off
+	closed  bool
 }
 
 // Use records n more units, extending the call's hold when needed. An error
@@ -198,10 +220,16 @@ func (c *Call) Use(n int64) error {
 	}
 
 	var err error
+	now := c.now()
 	if held := c.lease.Reserved(); c.used > held {
 		err = c.lease.ForceExtend(min(max(c.app.step, c.used-held), c.app.perCall-held))
-	} else {
+	} else if now.Sub(c.renewed) >= renewEvery {
 		err = c.lease.Renew() // shows that the call is still running
+	} else {
+		return nil
+	}
+	if err == nil {
+		c.renewed = now
 	}
 	if errors.Is(err, ErrDenied) || errors.Is(err, ErrLeaseExpired) || errors.Is(err, ErrUnknownLease) {
 		c.cut = fmt.Errorf("%w: %w", ErrCutOff, err)

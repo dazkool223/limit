@@ -44,9 +44,13 @@ func (b *bucket) advance(now time.Time) {
 
 // setLimit applies a changed limit from now on. Call it after advance.
 func (b *bucket) setLimit(l Limit) {
-	if b.limit != l {
-		b.limit, b.carry = l, 0
+	if b.limit.Per != l.Per {
+		// carry counts in 1/Per, so convert it. It is below the old Per, which
+		// keeps the result below the new one.
+		hi, lo := bits.Mul64(b.carry, uint64(l.Per))
+		b.carry, _ = bits.Div64(hi, lo, uint64(b.limit.Per))
 	}
+	b.limit = l
 }
 
 // ceiling is the total that used and held may reach.

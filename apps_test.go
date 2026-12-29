@@ -19,7 +19,7 @@ func setupApps(t *testing.T) (*Apps, *Memory, *fakeClock) {
 	t.Helper()
 	clock := &fakeClock{t: time.Unix(1_700_000_000, 0)}
 	store := NewMemory(MemoryConfig{Now: clock.now})
-	apps, err := ParseApps([]byte(testApps), store)
+	apps, err := ParseApps([]byte(testApps), store, WithClock(clock.now))
 	noErr(t, err)
 	return apps, store, clock
 }

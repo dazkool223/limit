@@ -89,7 +89,7 @@ func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if err := req.validate(); err != nil {
+	if err := req.Validate(); err != nil {
 		return "", err
 	}
 
@@ -189,11 +189,12 @@ func (m *Memory) Settle(_ context.Context, leaseID string, actual int64) error {
 		return ErrLeaseClosed
 	case leaseCancelled:
 		return ErrLeaseClosed
-	case leaseOpen:
-		m.release(l)
 	}
 	for _, c := range l.claims {
-		b := m.bucket(c, now)
+		b := m.bucket(c, now) // before releasing, so a key in use keeps its limit
+		if l.state == leaseOpen {
+			b.held -= l.amount
+		}
 		b.used = addSaturating(b.used, actual)
 	}
 	l.actual = actual
@@ -245,6 +246,9 @@ func (m *Memory) bucket(c Claim, now time.Time) *bucket {
 		m.buckets[c.Key] = b
 	}
 	b.advance(now)
+	if b.used == 0 && b.held == 0 {
+		b.setLimit(c.Limit) // an idle bucket is the same as a new one
+	}
 	return b
 }
 
