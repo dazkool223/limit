@@ -1,7 +1,5 @@
 # limit
 
-[![ci](https://github.com/dazkool223/limit/actions/workflows/ci.yml/badge.svg)](https://github.com/dazkool223/limit/actions/workflows/ci.yml)
-
 This repo holds two rate limiters. The one below is a service that limits requests. The other is a [Go library](LIBRARY.md) for LLM calls and other work whose cost is only known afterwards.
 
 A rate limiter in Go, Redis and Lua. Three app instances share one limit, and the limit still holds when Redis dies.
@@ -113,4 +111,4 @@ A lease is capped so that all instances together hold at most half the burst. Wi
 
 `make test` runs the unit tests with Go's race detector against a real Redis. A fake Redis would only prove that the fake is atomic. The main one fires 1,000 concurrent requests through three separate clients at a bucket of 50 and requires exactly 50 to pass.
 
-CI also runs the full stack with Redis killed and with Redis frozen, and fails if the limit leaks.
+`./demo.sh` and `./demo.sh pause` run the full stack with Redis killed and with Redis frozen, and fail if the limit leaks.
