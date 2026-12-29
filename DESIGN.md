@@ -59,9 +59,11 @@ operation in one Lua script, using the Redis server's clock so that servers with
 different clocks still agree.
 
 One test sends the same 36,000 random operations to both stores and compares every
-result. On its first run all 12 seeds failed. The causes were three bugs, all in
-the in-memory store, which was supposed to be the reference. Each one involved a
-limit that changed while a key was in use. The store's own tests had missed them.
+result. On its first run all 12 seeds failed, for three reasons. All of them
+involved a key whose limit had changed, and the in-memory store's own tests had
+missed them. Two were bugs in the in-memory store, which was supposed to be the
+reference. The third was a case with no rule: which limit applies to a key that
+has gone idle. Both stores now use the limit of whichever call touches it next.
 
 Redis matters as soon as there is a second server. With three servers and
 separate in-memory stores, `balanced` used up to 355% of the limit in one minute
