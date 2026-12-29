@@ -125,6 +125,25 @@ func TestAppsAndKeysAreSeparate(t *testing.T) {
 	}
 }
 
+func TestTypicalSetsTheStartingHold(t *testing.T) {
+	for cfg, want := range map[string]int64{
+		"limit: 10000/min":                              1000,
+		"limit: 10000/min, typical: 3500":               1750,
+		"limit: 10000/min, typical: 3500, mode: finish": 1750,
+		"limit: 10000/min, typical: 3500, mode: strict": 4000,
+		"limit: 10000/min, typical: 4000":               2000,
+		"limit: 10000/min, typical: 1":                  1,
+	} {
+		m := NewMemory(MemoryConfig{})
+		a, err := ParseApps([]byte("apps: {a: {"+cfg+"}}"), m)
+		noErr(t, err)
+		start(t, a, "a")
+		if _, held := m.Usage("a/k"); held != want {
+			t.Errorf("%s: held %d, want %d", cfg, held, want)
+		}
+	}
+}
+
 func TestSettleOverridesRecordedUsage(t *testing.T) {
 	a, m, _ := setupApps(t)
 	c := start(t, a, "balanced")
@@ -164,6 +183,8 @@ func TestConfigErrors(t *testing.T) {
 		"apps: {a: {limit: -5/min}}", "apps: {a: {limit: x/min}}",
 		"apps: {a: {limit: 10/min, mode: fast}}", "apps: {a: {limit: 10/min, mod: strict}}",
 		"apps: {a/b: {limit: 10/min}}",
+		"apps: {a: {limit: 100/min, typical: -1}}", "apps: {a: {limit: 100/min, typical: 41}}",
+		"apps: {a: {limit: 100/min, typical: long}}",
 	} {
 		if _, err := ParseApps([]byte(bad), NewMemory(MemoryConfig{})); err == nil {
 			t.Errorf("%q: want an error", bad)
