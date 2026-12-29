@@ -1,88 +1,85 @@
 # limit
 
-A Go rate limiter for work whose cost is only known once it has finished, such
-as LLM calls, exports and long jobs.
+A Go rate limiter for LLM calls and other work whose cost is only known once it
+has finished.
 
-Reserve an upper estimate before starting, then settle at the actual cost. The
-difference goes back to the caller's quota.
+## Configure
 
-```go
-limiter, err := limit.New(limit.Config{
-	Store: limit.NewMemory(limit.MemoryConfig{}),
-	Policy: limit.ByPrefix(map[string]limit.Limit{
-		"org":  {Max: 100_000, Per: time.Minute},
-		"user": {Max: 10_000, Per: time.Minute},
-	}),
-	LeaseTTL: 2 * time.Minute, // longer than the work can go without extending
-})
+Each app needs a limit. The mode is optional.
 
-lease, err := limiter.Reserve(ctx, 4000, "org:acme", "user:42")
-if err != nil {
-	return err // *limit.DeniedError says which limit, and when to retry
-}
-defer lease.Cancel() // does nothing once settled
-
-resp, err := callLLM(ctx, prompt)
-if err != nil {
-	return err
-}
-return lease.Settle(resp.TokensUsed)
+```yaml
+apps:
+  chatbot:
+    limit: 10000/min
+  invoices:
+    limit: 30000/min
+    mode: strict
 ```
 
-### Streaming
+Limits are per `sec`, `min`, `hour` or `day`.
 
-A large estimate blocks other work until it is settled, even if little of it is
-used. If you can count usage as you go, reserve a little and extend:
+| Mode | When a call starts | When quota runs out midway |
+|---|---|---|
+| `strict` | Holds the most a call may use, so more calls are rejected | Cannot happen |
+| `balanced` (default) | Holds a little, extends as it goes | Uses a small overdraft, then cuts the call off |
+| `finish` | Holds a little, extends as it goes | Keeps going; the key goes into debt |
+
+Everything else is a share of the limit:
+
+| Setting | Share |
+|---|---|
+| Most one call may use, in every mode | 40% |
+| Held at the start (`balanced`, `finish`) | 10% |
+| Added when a call outgrows its hold | 5% |
+| Overdraft (`balanced`) | 10% |
+
+## Use
 
 ```go
-lease, err := limiter.Reserve(ctx, 1000, "user:42")
-if err != nil {
-	return err
-}
-defer lease.Cancel()
+apps, err := limit.LoadApps("limits.yaml", limit.NewMemory(limit.MemoryConfig{}))
 
-var used int64
+call, err := apps.Start(ctx, "chatbot", key)
+if err != nil {
+	return err // *limit.DeniedError says when to retry
+}
+defer call.Close() // charges what was used
+
 for chunk := range stream {
-	used += chunk.Tokens
-	if used+200 > lease.Reserved() { // extend before running out
-		if err := lease.Extend(1000); errors.Is(err, limit.ErrDenied) {
-			break // or lease.ForceExtend(1000) to finish and go into debt
-		} else if err != nil {
-			return err
-		}
+	if err := call.Use(chunk.Tokens); err != nil {
+		return err // limit.ErrCutOff: stop the work
 	}
-	send(chunk)
 }
-return lease.Settle(used)
 ```
 
-`Extend` keeps the limit but can cut work off midway. `ForceExtend` lets the
-work finish but can exceed the limit.
+Calls with the same app and key share one limit. What the key stands for is up
+to you. If `Use` was given estimates, end with `call.Settle(actual)`.
 
-## Behaviour
+## Lower-level API
+
+`Limiter` gives direct control, including reservations across several keys at
+once: `Reserve`, then `Extend` or `ForceExtend`, then `Settle` or `Cancel`.
 
 | Case | What happens |
 |---|---|
 | Several keys | All are reserved, or none |
-| Worker crashes | The hold is released after `LeaseTTL`, counted from the last extension |
-| Extend with no room | Denied; the lease keeps what it had |
-| ForceExtend with no room | Held anyway; new work is blocked until usage drains |
-| Extend after the lease expired | `ErrLeaseExpired`; it can still be settled |
+| Worker crashes | The hold is released after the lease's TTL, which each extension restarts |
+| `Extend` with no room | Denied; the lease keeps what it had |
+| `ForceExtend` with no room | Uses the limit's `Overdraft`, then is denied |
 | Settle after the lease expired | Charged in full, because the work happened |
-| Cost above the estimate | Charged in full; the key goes into debt and must drain first |
+| Cost above what was reserved | Charged in full; the key goes into debt and must drain first |
 | Settle repeated with the same cost | Does nothing and succeeds |
-| Settle repeated with another cost, or after Cancel | `ErrLeaseClosed` |
 
 ## Guarantee
 
-If every lease settles within what it reserved, settles before it expires, and
-never uses `ForceExtend`, a key's used plus held units never exceed `Max`.
+A key's used plus held units never exceed `Max + Overdraft`, provided every lease
+settles within what it reserved and before it expires. A call can break the first
+condition by at most one `Use`, because its last chunk is counted after it is
+produced.
 
 Used units drain continuously at `Max` per `Per`. As with any token bucket, an
-idle key can spend `Max` at once, so an interval of length `T` can see up to
-`Max + Max*T/Per` units settled.
+idle key can spend `Max` at once, so usage in one period can be higher than `Max`.
 
 ## Status
 
-The in-memory store works within a single process. Planned next: a simulator,
-then a Redis store for sharing limits between servers.
+The in-memory store works within a single process. Planned next: a Redis store
+for sharing limits between servers, and a simulator to tune the shares above.

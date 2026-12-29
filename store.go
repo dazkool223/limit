@@ -35,8 +35,8 @@ type Store interface {
 
 	// Extend raises the lease's hold to total on every key or on none, and
 	// restarts its TTL. A total at or below the current hold only restarts the
-	// TTL, so repeating a call is safe. If force is set, the hold is raised even
-	// where there is no room. A failed Extend changes nothing.
+	// TTL, so repeating a call is safe. If force is set, the hold may also use
+	// each limit's Overdraft. A failed Extend changes nothing.
 	Extend(ctx context.Context, leaseID string, total int64, force bool) error
 
 	// Settle releases the lease's hold and charges actual to each of its keys.
@@ -78,6 +78,9 @@ func (r ReserveRequest) validate() error {
 	for _, c := range r.Claims {
 		if c.Limit.Max <= 0 || c.Limit.Per <= 0 {
 			return fmt.Errorf("limit: key %q needs a positive Max and Per", c.Key)
+		}
+		if c.Limit.Overdraft < 0 {
+			return fmt.Errorf("limit: key %q has a negative Overdraft", c.Key)
 		}
 		if _, dup := seen[c.Key]; dup {
 			return fmt.Errorf("limit: key %q given twice", c.Key)
