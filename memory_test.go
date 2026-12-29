@@ -251,6 +251,17 @@ func TestDrainIsExactHoweverOftenItIsRead(t *testing.T) {
 	}
 }
 
+func TestChangingALimitKeepsPartialDrain(t *testing.T) {
+	b := bucket{limit: Limit{Max: 1, Per: 10 * time.Second}, used: 5}
+	b.last = time.Unix(0, 0)
+	b.advance(b.last.Add(5 * time.Second)) // half a unit
+	b.setLimit(Limit{Max: 1, Per: 2 * time.Second})
+	b.advance(b.last.Add(time.Second)) // the other half
+	if b.used != 4 {
+		t.Fatalf("used = %d, want 4", b.used)
+	}
+}
+
 func TestExtremeValuesDoNotOverflow(t *testing.T) {
 	clock := &fakeClock{t: time.Unix(0, 0)}
 	m := NewMemory(MemoryConfig{Now: clock.now})

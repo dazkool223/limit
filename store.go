@@ -64,7 +64,9 @@ type ReserveRequest struct {
 	TTL    time.Duration
 }
 
-func (r ReserveRequest) validate() error {
+// Validate reports whether the request is well formed and could ever fit. Stores
+// call it before touching any state.
+func (r ReserveRequest) Validate() error {
 	if len(r.Claims) == 0 {
 		return errors.New("limit: at least one key is required")
 	}
