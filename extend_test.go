@@ -52,6 +52,12 @@ func TestForceExtendBlocksNewWork(t *testing.T) {
 	noErr(t, a.ForceExtend(1000))
 	wantUsage(t, m, "user:1", 0, 11_000)
 
+	// The overdraft is shared by the whole key and now used up.
+	if err := b.ForceExtend(1); !errors.Is(err, ErrDenied) {
+		t.Fatalf("got %v, want ErrDenied", err)
+	}
+	wantUsage(t, m, "user:1", 0, 11_000)
+
 	noErr(t, b.Settle(5000))
 	noErr(t, a.Settle(6000))
 	wantUsage(t, m, "user:1", 11_000, 0)

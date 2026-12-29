@@ -2,32 +2,33 @@ package limit_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/dazkool223/limit"
 )
 
 func Example() {
-	limiter, err := limit.New(limit.Config{
-		Store: limit.NewMemory(limit.MemoryConfig{}),
-		Policy: limit.ByPrefix(map[string]limit.Limit{
-			"org":  {Max: 100_000, Per: time.Minute},
-			"user": {Max: 10_000, Per: time.Minute},
-		}),
-	})
+	apps, err := limit.LoadApps("limits.example.yaml", limit.NewMemory(limit.MemoryConfig{}))
 	if err != nil {
 		panic(err)
 	}
 
-	lease, err := limiter.Reserve(context.Background(), 4000, "org:acme", "user:42")
-	if err != nil {
-		fmt.Println(err)
+	call, err := apps.Start(context.Background(), "chatbot", "any-key")
+	if errors.Is(err, limit.ErrDenied) {
+		fmt.Println("rejected")
 		return
+	} else if err != nil {
+		panic(err)
 	}
-	defer lease.Cancel() // does nothing once settled
+	defer call.Close() // charges what was used
 
-	tokensUsed := int64(500) // the real work happens here
-	fmt.Println(lease.Settle(tokensUsed))
-	// Output: <nil>
+	for _, tokens := range []int64{300, 500, 400} { // a streamed answer
+		if err := call.Use(tokens); err != nil {
+			fmt.Println("stop:", err)
+			return
+		}
+	}
+	fmt.Println("finished")
+	// Output: finished
 }

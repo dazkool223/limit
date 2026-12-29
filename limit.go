@@ -23,7 +23,17 @@ const DefaultLeaseTTL = time.Minute
 type Limit struct {
 	Max int64
 	Per time.Duration
+
+	// Overdraft is how far past Max running work may go with ForceExtend. New
+	// reservations can never use it. Unlimited removes the cap.
+	Overdraft int64
 }
+
+// Unlimited is an Overdraft with no cap.
+const Unlimited int64 = math.MaxInt64
+
+// ceiling is the most that running work can take a key to.
+func (l Limit) ceiling() int64 { return addSaturating(l.Max, l.Overdraft) }
 
 // Policy returns the limit for a key, or false if the key has none configured.
 type Policy func(key string) (Limit, bool)
@@ -121,9 +131,9 @@ func (l *Lease) Reserved() int64 {
 // The caller can then stop the work and settle, or call ForceExtend to finish it.
 func (l *Lease) Extend(n int64) error { return l.extend(n, false) }
 
-// ForceExtend is Extend without the limit check. The key may go over its limit,
-// which blocks new work on it until enough usage has drained. Unlike simply
-// carrying on, it makes the overrun visible to other callers right away.
+// ForceExtend is Extend with access to each key's Overdraft. Going past Max
+// blocks new work on the key until enough usage has drained. It is denied once
+// the overdraft is used up too.
 func (l *Lease) ForceExtend(n int64) error { return l.extend(n, true) }
 
 func (l *Lease) extend(n int64, force bool) error {
@@ -141,6 +151,13 @@ func (l *Lease) extend(n int64, force bool) error {
 	}
 	l.reserved = total
 	return nil
+}
+
+// Renew restarts the lease's TTL without changing the hold.
+func (l *Lease) Renew() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.store.Extend(l.ctx, l.id, l.reserved, false)
 }
 
 // Settle replaces the hold with the actual cost. See Store.Settle.

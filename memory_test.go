@@ -24,7 +24,8 @@ const (
 
 var ctx = context.Background()
 
-// setup uses 10,000 per minute for users and 15,000 per minute for orgs.
+// setup uses 10,000 per minute for users, with 1,000 of overdraft, and 15,000 per
+// minute for orgs.
 func setup(t *testing.T) (*Limiter, *Memory, *fakeClock) {
 	t.Helper()
 	clock := &fakeClock{t: time.Unix(1_700_000_000, 0)}
@@ -32,7 +33,7 @@ func setup(t *testing.T) (*Limiter, *Memory, *fakeClock) {
 	l, err := New(Config{
 		Store: store,
 		Policy: ByPrefix(map[string]Limit{
-			"user": {Max: 10_000, Per: time.Minute},
+			"user": {Max: 10_000, Per: time.Minute, Overdraft: 1000},
 			"org":  {Max: 15_000, Per: time.Minute},
 		}),
 		LeaseTTL: testTTL,
@@ -202,8 +203,12 @@ func TestInvalidRequests(t *testing.T) {
 		t.Errorf("oversized: got %v, want ErrTooLarge", err)
 	}
 	for name, call := range map[string]func() error{
-		"zero":      func() error { _, err := l.Reserve(ctx, 0, "user:1"); return err },
-		"negative":  func() error { _, err := l.Reserve(ctx, -1, "user:1"); return err },
+		"zero":     func() error { _, err := l.Reserve(ctx, 0, "user:1"); return err },
+		"negative": func() error { _, err := l.Reserve(ctx, -1, "user:1"); return err },
+		"overdraft": func() error {
+			_, err := m.Reserve(ctx, ReserveRequest{Claims: []Claim{{Key: "k", Limit: Limit{Max: 1, Per: 1, Overdraft: -1}}}, Amount: 1, TTL: 1})
+			return err
+		},
 		"no keys":   func() error { _, err := l.Reserve(ctx, 1); return err },
 		"duplicate": func() error { _, err := l.Reserve(ctx, 1, "user:1", "user:1"); return err },
 		"no policy": func() error { _, err := l.Reserve(ctx, 1, "usr:1"); return err },

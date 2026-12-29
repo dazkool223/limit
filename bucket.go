@@ -49,19 +49,29 @@ func (b *bucket) setLimit(l Limit) {
 	}
 }
 
-func (b *bucket) available() int64 {
-	if b.used >= b.limit.Max {
-		return 0
+// ceiling is the total that used and held may reach.
+func (b *bucket) ceiling(overdraft bool) int64 {
+	if overdraft {
+		return b.limit.ceiling()
 	}
-	return max(0, b.limit.Max-b.used-b.held)
+	return b.limit.Max
 }
 
-// deny describes why amount does not fit. amount must be at most limit.Max.
-func (b *bucket) deny(key string, amount int64) *DeniedError {
+// available is the room left below ceiling.
+func (b *bucket) available(ceiling int64) int64 {
+	if b.used >= ceiling {
+		return 0
+	}
+	return max(0, ceiling-b.used-b.held)
+}
+
+// deny describes why amount does not fit below ceiling. amount must be at most
+// ceiling.
+func (b *bucket) deny(key string, amount, ceiling int64) *DeniedError {
 	e := &DeniedError{Key: key, Limit: b.limit, Used: b.used, Held: b.held, Requested: amount}
 
 	// Draining can bring used down to zero but cannot touch held.
-	room := b.limit.Max - amount - b.held
+	room := ceiling - amount - b.held
 	if room < 0 {
 		return e
 	}

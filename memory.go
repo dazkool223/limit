@@ -4,7 +4,6 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
-	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -103,7 +102,7 @@ func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error
 		m.bucket(c, now).setLimit(c.Limit)
 	}
 	// Check every key before holding on any of them.
-	if denied := m.check(req.Claims, req.Amount, now); denied != nil {
+	if denied := m.check(req.Claims, req.Amount, now, false); denied != nil {
 		return "", denied
 	}
 
@@ -150,18 +149,12 @@ func (m *Memory) Extend(ctx context.Context, leaseID string, total int64, force 
 
 	if extra := total - l.amount; extra > 0 {
 		for _, c := range l.claims {
-			b := m.bucket(c, now)
-			if !force && total > b.limit.Max {
-				return fmt.Errorf("%w: key %q allows %d, requested a total of %d", ErrTooLarge, c.Key, b.limit.Max, total)
-			}
-			if extra > math.MaxInt64-b.held {
-				return fmt.Errorf("limit: holds on key %q would overflow", c.Key)
+			if most := m.bucket(c, now).ceiling(force); total > most {
+				return fmt.Errorf("%w: key %q allows %d, requested a total of %d", ErrTooLarge, c.Key, most, total)
 			}
 		}
-		if !force {
-			if denied := m.check(l.claims, extra, now); denied != nil {
-				return denied
-			}
+		if denied := m.check(l.claims, extra, now, force); denied != nil {
+			return denied
 		}
 		for _, c := range l.claims {
 			m.buckets[c.Key].held += extra
@@ -256,15 +249,15 @@ func (m *Memory) bucket(c Claim, now time.Time) *bucket {
 }
 
 // check returns nil if amount more units fit on every claim, or else the denial
-// expected to last longest. amount must be at most each limit's Max.
-func (m *Memory) check(claims []Claim, amount int64, now time.Time) *DeniedError {
+// expected to last longest. amount must be at most each key's ceiling.
+func (m *Memory) check(claims []Claim, amount int64, now time.Time, overdraft bool) *DeniedError {
 	var denied *DeniedError
 	for _, c := range claims {
 		b := m.bucket(c, now)
-		if amount <= b.available() {
+		if amount <= b.available(b.ceiling(overdraft)) {
 			continue
 		}
-		if d := b.deny(c.Key, amount); denied == nil || d.longerThan(denied) {
+		if d := b.deny(c.Key, amount, b.ceiling(overdraft)); denied == nil || d.longerThan(denied) {
 			denied = d
 		}
 	}

@@ -1,0 +1,6 @@
+apps:
+  chatbot:
+    limit: 10000/min
+  invoices:
+    limit: 30000/min
+    mode: strict
