@@ -1,5 +1,6 @@
-// Command graphs draws docs/*.svg from the CSV files the load test writes to
-// docs/data. It uses only the standard library.
+// Command graphs draws docs/*.svg from the CSV files in docs/data. The load
+// test writes those files, except modes.csv, which is copied by hand from the
+// "long burst" table in RESULTS.md. It uses only the standard library.
 package main
 
 import (
@@ -22,7 +23,7 @@ func main() {
 	for _, g := range []struct {
 		name string
 		draw func([]map[string]string) string
-	}{{"outage", outage}, {"race", race}, {"latency", latency}} {
+	}{{"outage", outage}, {"race", race}, {"latency", latency}, {"modes", modes}} {
 		rows, err := readCSV(filepath.Join("docs", "data", g.name+".csv"))
 		if err == nil {
 			err = os.WriteFile(filepath.Join("docs", g.name+".svg"), []byte(g.draw(rows)), 0o644)
@@ -132,7 +133,7 @@ func (s *svg) legend(y float64, names, colors []string) {
 	}
 }
 
-// --- the three graphs ---
+// --- the graphs ---
 
 func outage(rows []map[string]string) string {
 	s := newSVG(500, "Killing Redis does not lift the limit",
@@ -228,6 +229,40 @@ func race(rows []map[string]string) string {
 		tip := pts[len(pts)-1]
 		s.dot(tip[0], tip[1], colors[path])
 		s.text(tip[0]+12, tip[1]+4, "start", ink, "", fmt.Sprintf("%s, %.2fx", names[path], end))
+	}
+	return s.done()
+}
+
+func modes(rows []map[string]string) string {
+	s := newSVG(330, "Eight long answers at once: each mode gives something up",
+		"Simulated. Together the calls need nearly 3 times the limit. Bars show what happened to them.")
+	cols := []string{"finished", "rejected", "cut_off"}
+	colors := []string{blue, "#d4d4d4", orange}
+	inks := []string{"#ffffff", ink, ink}
+	s.legend(88, []string{"finished", "rejected at the start", "cut off midway"}, colors)
+
+	const x0, w, barH, step = 150.0, 520.0, 28.0, 50.0
+	s.text(x0+w+24, 88, "start", ink, `font-weight="600"`, "Limit held?")
+	for i, r := range rows {
+		y := 112 + step*float64(i)
+		s.text(x0-12, y+barH/2+5, "end", ink, "", r["mode"])
+		x := x0
+		for j, col := range cols {
+			v := val(r, col)
+			if v == 0 {
+				continue
+			}
+			bw := w * v / 100
+			// The 2px left out separates neighbouring segments.
+			s.p(`<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="4" fill="%s"/>`, x, y, bw-2, barH, colors[j])
+			s.text(x+bw/2-1, y+barH/2+5, "middle", inks[j], `font-weight="600"`, fmt.Sprintf("%.0f%%", v))
+			x += bw
+		}
+		held := "yes"
+		if peak := val(r, "peak"); peak > 100 {
+			held = fmt.Sprintf("no, peaked at %.0f%%", peak)
+		}
+		s.text(x0+w+24, y+barH/2+5, "start", ink, "", held)
 	}
 	return s.done()
 }

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" role="img" aria-label="Eight long answers at once: each mode gives something up" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">
+<rect width="860" height="330" rx="8" fill="#ffffff"/>
+<text x="24.0" y="34.0" text-anchor="start" fill="#191919" font-size="17" font-weight="600">Eight long answers at once: each mode gives something up</text>
+<text x="24.0" y="55.0" text-anchor="start" fill="#666666" >Simulated. Together the calls need nearly 3 times the limit. Bars show what happened to them.</text>
+<rect x="24.0" y="78.0" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="42.0" y="88.0" text-anchor="start" fill="#191919" >finished</text>
+<rect x="120.0" y="78.0" width="12" height="12" rx="3" fill="#d4d4d4"/>
+<text x="138.0" y="88.0" text-anchor="start" fill="#191919" >rejected at the start</text>
+<rect x="307.0" y="78.0" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="325.0" y="88.0" text-anchor="start" fill="#191919" >cut off midway</text>
+<text x="694.0" y="88.0" text-anchor="start" fill="#191919" font-weight="600">Limit held?</text>
+<text x="138.0" y="131.0" text-anchor="end" fill="#191919" >strict</text>
+<rect x="150.0" y="112.0" width="128.0" height="28.0" rx="4" fill="#257de0"/>
+<text x="214.0" y="131.0" text-anchor="middle" fill="#ffffff" font-weight="600">25%</text>
+<rect x="280.0" y="112.0" width="388.0" height="28.0" rx="4" fill="#d4d4d4"/>
+<text x="474.0" y="131.0" text-anchor="middle" fill="#191919" font-weight="600">75%</text>
+<text x="694.0" y="131.0" text-anchor="start" fill="#191919" >yes</text>
+<text x="138.0" y="181.0" text-anchor="end" fill="#191919" >balanced</text>
+<rect x="150.0" y="162.0" width="195.6" height="28.0" rx="4" fill="#257de0"/>
+<text x="247.8" y="181.0" text-anchor="middle" fill="#ffffff" font-weight="600">38%</text>
+<rect x="347.6" y="162.0" width="320.4" height="28.0" rx="4" fill="#f47230"/>
+<text x="507.8" y="181.0" text-anchor="middle" fill="#191919" font-weight="600">62%</text>
+<text x="694.0" y="181.0" text-anchor="start" fill="#191919" >yes</text>
+<text x="138.0" y="231.0" text-anchor="end" fill="#191919" >balanced + typical</text>
+<rect x="150.0" y="212.0" width="320.4" height="28.0" rx="4" fill="#257de0"/>
+<text x="310.2" y="231.0" text-anchor="middle" fill="#ffffff" font-weight="600">62%</text>
+<rect x="472.4" y="212.0" width="195.6" height="28.0" rx="4" fill="#d4d4d4"/>
+<text x="570.2" y="231.0" text-anchor="middle" fill="#191919" font-weight="600">38%</text>
+<text x="694.0" y="231.0" text-anchor="start" fill="#191919" >yes</text>
+<text x="138.0" y="281.0" text-anchor="end" fill="#191919" >finish</text>
+<rect x="150.0" y="262.0" width="518.0" height="28.0" rx="4" fill="#257de0"/>
+<text x="409.0" y="281.0" text-anchor="middle" fill="#ffffff" font-weight="600">100%</text>
+<text x="694.0" y="281.0" text-anchor="start" fill="#191919" >no, peaked at 164%</text>
+</svg>

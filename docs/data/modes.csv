@@ -1,0 +1,5 @@
+mode,finished,rejected,cut_off,peak
+strict,25,75,0,0
+balanced,38,0,62,85
+balanced + typical,62,38,0,62
+finish,100,0,0,164

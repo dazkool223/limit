@@ -35,6 +35,8 @@ Without it, too many long calls can start at once and then be cut off together:
 | `balanced` (default) | Holds a little, extends as it goes | Uses a small overdraft, then cuts the call off |
 | `finish` | Holds a little, extends as it goes | Keeps going; the key goes into debt |
 
+![What each mode does with eight long answers at once. Strict rejects most, balanced cuts most off unless it knows the typical size, and finish goes over the limit.](docs/modes.svg)
+
 Everything else is a share of the limit:
 
 | Setting | Share |
