@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,7 +44,8 @@ type Config struct {
 	Policy Policy
 
 	// LeaseTTL is how long a reservation may stay unsettled before its hold is
-	// released. Set it above the longest time the work can take.
+	// released. Extending a lease restarts it. Set it above the longest time the
+	// work can go without extending or settling.
 	LeaseTTL time.Duration
 }
 
@@ -87,18 +90,58 @@ func (l *Limiter) Reserve(ctx context.Context, estimate int64, keys ...string) (
 		return nil, err
 	}
 	// The hold must be released even if the caller's request was cancelled.
-	return &Lease{store: l.store, ctx: context.WithoutCancel(ctx), id: id}, nil
+	return &Lease{store: l.store, ctx: context.WithoutCancel(ctx), id: id, reserved: estimate}, nil
 }
 
 // Lease is a reservation that has been admitted. End it with Settle or Cancel.
+// It is safe for concurrent use.
 type Lease struct {
 	store Store
 	ctx   context.Context
 	id    string
+
+	mu       sync.Mutex // serializes extensions
+	reserved int64
 }
 
 // ID identifies the lease within its store.
 func (l *Lease) ID() string { return l.id }
+
+// Reserved is the lease's current hold: the estimate plus any extensions.
+func (l *Lease) Reserved() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.reserved
+}
+
+// Extend adds n units to the hold on every key, or on none, and restarts the
+// lease's TTL. Call it before the work goes past what is reserved.
+//
+// If there is no room the error is a *DeniedError and the lease is unchanged.
+// The caller can then stop the work and settle, or call ForceExtend to finish it.
+func (l *Lease) Extend(n int64) error { return l.extend(n, false) }
+
+// ForceExtend is Extend without the limit check. The key may go over its limit,
+// which blocks new work on it until enough usage has drained. Unlike simply
+// carrying on, it makes the overrun visible to other callers right away.
+func (l *Lease) ForceExtend(n int64) error { return l.extend(n, true) }
+
+func (l *Lease) extend(n int64, force bool) error {
+	if n <= 0 {
+		return fmt.Errorf("limit: extension must be positive, got %d", n)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n > math.MaxInt64-l.reserved {
+		return errors.New("limit: extension overflows the reservation")
+	}
+	total := l.reserved + n
+	if err := l.store.Extend(l.ctx, l.id, total, force); err != nil {
+		return err
+	}
+	l.reserved = total
+	return nil
+}
 
 // Settle replaces the hold with the actual cost. See Store.Settle.
 func (l *Lease) Settle(actual int64) error { return l.store.Settle(l.ctx, l.id, actual) }

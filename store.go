@@ -19,6 +19,10 @@ var (
 	// settled at a different cost.
 	ErrLeaseClosed = errors.New("limit: lease already closed")
 
+	// ErrLeaseExpired means the lease can no longer be extended because its hold
+	// was already released. It can still be settled.
+	ErrLeaseExpired = errors.New("limit: lease expired")
+
 	// ErrUnknownLease means the store never issued the lease or has forgotten it.
 	ErrUnknownLease = errors.New("limit: unknown lease")
 )
@@ -28,6 +32,12 @@ var (
 type Store interface {
 	// Reserve holds req.Amount on every claim or on none, and returns a lease ID.
 	Reserve(ctx context.Context, req ReserveRequest) (string, error)
+
+	// Extend raises the lease's hold to total on every key or on none, and
+	// restarts its TTL. A total at or below the current hold only restarts the
+	// TTL, so repeating a call is safe. If force is set, the hold is raised even
+	// where there is no room. A failed Extend changes nothing.
+	Extend(ctx context.Context, leaseID string, total int64, force bool) error
 
 	// Settle releases the lease's hold and charges actual to each of its keys.
 	//

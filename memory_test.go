@@ -329,7 +329,7 @@ func TestRandomOperationsKeepInvariants(t *testing.T) {
 		l, m, clock := setup(t)
 		var running []open
 		for step := 0; step < 2000; step++ {
-			switch r.Intn(4) {
+			switch r.Intn(5) {
 			case 0, 1:
 				keys := []string{"org:a", fmt.Sprintf("user:%d", r.Intn(3))}
 				est := 1 + r.Int63n(5000)
@@ -347,6 +347,17 @@ func TestRandomOperationsKeepInvariants(t *testing.T) {
 						noErr(t, o.lease.Cancel())
 					} else {
 						noErr(t, o.lease.Settle(r.Int63n(o.est+1)))
+					}
+				}
+			case 4:
+				if len(running) > 0 {
+					o := &running[r.Intn(len(running))]
+					n := 1 + r.Int63n(3000)
+					if err := o.lease.Extend(n); err == nil {
+						o.est += n
+						o.due = clock.t.Add(testTTL)
+					} else if !errors.Is(err, ErrDenied) && !errors.Is(err, ErrTooLarge) {
+						t.Fatal(err)
 					}
 				}
 			case 3:
