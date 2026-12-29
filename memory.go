@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -75,6 +76,7 @@ type lease struct {
 	id     string
 	claims []Claim
 	amount int64
+	ttl    time.Duration
 	state  leaseState
 	actual int64 // valid once settled
 
@@ -97,18 +99,11 @@ func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error
 	now := m.now()
 	m.collect(now)
 
-	// Check every key before holding on any of them.
-	var denied *DeniedError
 	for _, c := range req.Claims {
-		b := m.bucket(c, now)
-		b.setLimit(c.Limit)
-		if req.Amount > b.available() {
-			if d := b.deny(c.Key, req.Amount); denied == nil || d.longerThan(denied) {
-				denied = d
-			}
-		}
+		m.bucket(c, now).setLimit(c.Limit)
 	}
-	if denied != nil {
+	// Check every key before holding on any of them.
+	if denied := m.check(req.Claims, req.Amount, now); denied != nil {
 		return "", denied
 	}
 
@@ -120,11 +115,62 @@ func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error
 		id:     strconv.FormatUint(m.nextID, 10),
 		claims: append([]Claim(nil), req.Claims...),
 		amount: req.Amount,
+		ttl:    req.TTL,
 		due:    now.Add(req.TTL),
 	}
 	m.leases[l.id] = l
 	heap.Push(&m.schedule, l)
 	return l.id, nil
+}
+
+// Extend implements Store.
+func (m *Memory) Extend(ctx context.Context, leaseID string, total int64, force bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if total <= 0 {
+		return fmt.Errorf("limit: total must be positive, got %d", total)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	m.collect(now)
+
+	l, ok := m.leases[leaseID]
+	if !ok {
+		return ErrUnknownLease
+	}
+	switch l.state {
+	case leaseExpired:
+		return ErrLeaseExpired
+	case leaseSettled, leaseCancelled:
+		return ErrLeaseClosed
+	}
+
+	if extra := total - l.amount; extra > 0 {
+		for _, c := range l.claims {
+			b := m.bucket(c, now)
+			if !force && total > b.limit.Max {
+				return fmt.Errorf("%w: key %q allows %d, requested a total of %d", ErrTooLarge, c.Key, b.limit.Max, total)
+			}
+			if extra > math.MaxInt64-b.held {
+				return fmt.Errorf("limit: holds on key %q would overflow", c.Key)
+			}
+		}
+		if !force {
+			if denied := m.check(l.claims, extra, now); denied != nil {
+				return denied
+			}
+		}
+		for _, c := range l.claims {
+			m.buckets[c.Key].held += extra
+		}
+		l.amount = total
+	}
+	l.due = now.Add(l.ttl)
+	heap.Fix(&m.schedule, l.index)
+	return nil
 }
 
 // Settle implements Store.
@@ -207,6 +253,22 @@ func (m *Memory) bucket(c Claim, now time.Time) *bucket {
 	}
 	b.advance(now)
 	return b
+}
+
+// check returns nil if amount more units fit on every claim, or else the denial
+// expected to last longest. amount must be at most each limit's Max.
+func (m *Memory) check(claims []Claim, amount int64, now time.Time) *DeniedError {
+	var denied *DeniedError
+	for _, c := range claims {
+		b := m.bucket(c, now)
+		if amount <= b.available() {
+			continue
+		}
+		if d := b.deny(c.Key, amount); denied == nil || d.longerThan(denied) {
+			denied = d
+		}
+	}
+	return denied
 }
 
 // release gives back an open lease's hold. Its buckets exist, because a bucket
