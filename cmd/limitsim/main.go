@@ -24,7 +24,7 @@ import (
 	"github.com/dazkool223/limit/redisstore"
 )
 
-var strategies = []string{"strict", "balanced", "finish", "count after"}
+var strategies = []string{"strict", "balanced", "balanced + typical", "finish", "count after"}
 
 // setup is where limiter state lives.
 type setup struct {
@@ -115,10 +115,13 @@ func runCell(client *redis.Client, prefix string, c cell, seed int64) (result, e
 		}
 		var s server
 		var err error
-		if name := strategies[c.strategy]; name == "count after" {
+		switch name := strategies[c.strategy]; name {
+		case "count after":
 			s, err = newAfterServer(store)
-		} else {
-			s, err = newModeServer(name, store, vt.now)
+		case "balanced + typical":
+			s, err = newModeServer("balanced", scenarios[c.scenario].typical, store, vt.now)
+		default:
+			s, err = newModeServer(name, 0, store, vt.now)
 		}
 		if err != nil {
 			return result{}, err
@@ -163,6 +166,7 @@ func report(w io.Writer, setups []setup, results map[cell]result) {
 	fmt.Fprintln(w, "- **Worst minute**: most units produced in any 60 seconds, as a share of the limit.")
 
 	single := setups[0]
+	fmt.Fprintln(w, "\n\"balanced + typical\" is balanced with the `typical` setting at the scenario's average call.")
 	fmt.Fprintf(w, "\n## Modes compared (%s)\n", single.name)
 	for sc, s := range scenarios {
 		fmt.Fprintf(w, "\n### %s\n\n%s.\n\n", s.name, s.about)

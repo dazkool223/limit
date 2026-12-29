@@ -18,6 +18,15 @@ apps:
 
 Limits are per `sec`, `min`, `hour` or `day`.
 
+If an app's calls are unusually long or short, add the units a typical call uses.
+Without it, too many long calls can start at once and then be cut off together:
+
+```yaml
+  reports:
+    limit: 10000/min
+    typical: 3500
+```
+
 | Mode | When a call starts | When quota runs out midway |
 |---|---|---|
 | `strict` | Holds the most a call may use, so more calls are rejected | Cannot happen |
@@ -29,7 +38,7 @@ Everything else is a share of the limit:
 | Setting | Share |
 |---|---|
 | Most one call may use, in every mode | 40% |
-| Held at the start (`balanced`, `finish`) | 10% |
+| Held at the start (`balanced`, `finish`) | 10%, or half of `typical` if given |
 | Added when a call outgrows its hold | 5% |
 | Overdraft (`balanced`) | 10% |
 

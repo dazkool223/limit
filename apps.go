@@ -66,14 +66,22 @@ type app struct {
 	perCall int64 // most one call may use
 }
 
-// newApp derives every setting from the limit and mode. The proportions are
-// starting points, not measured optima.
-func newApp(l Limit, mode Mode) (app, error) {
+// newApp derives every setting from the limit, the mode and, if positive, the
+// units a typical call uses. RESULTS.md shows how the proportions behave.
+func newApp(l Limit, mode Mode, typical int64) (app, error) {
 	a := app{
 		limit:   l,
 		initial: max(1, l.Max/10),
 		step:    max(1, l.Max/20),
 		perCall: max(1, l.Max/5*2),
+	}
+	if typical < 0 || typical > a.perCall {
+		return app{}, fmt.Errorf("typical is %d: want at most %d, the most one call may use under this limit", typical, a.perCall)
+	}
+	if typical > 0 {
+		// Half lets short calls overlap freely, and stops more long ones from
+		// starting than can finish.
+		a.initial = max(1, typical/2)
 	}
 	switch mode {
 	case Strict:
@@ -98,7 +106,9 @@ func LoadApps(path string, store Store, opts ...Option) (*Apps, error) {
 }
 
 // ParseApps reads a YAML config. Each app has a limit, written as an amount per
-// sec, min, hour or day, and optionally a mode, which defaults to balanced:
+// sec, min, hour or day, and optionally a mode, which defaults to balanced.
+// Apps with unusually long or short calls can also give the units a typical call
+// uses, which sets how much a call holds at the start. Strict ignores it.
 //
 //	apps:
 //	  chatbot:
@@ -106,11 +116,15 @@ func LoadApps(path string, store Store, opts ...Option) (*Apps, error) {
 //	  invoices:
 //	    limit: 30000/min
 //	    mode: strict
+//	  reports:
+//	    limit: 10000/min
+//	    typical: 3500
 func ParseApps(data []byte, store Store, opts ...Option) (*Apps, error) {
 	var cfg struct {
 		Apps map[string]struct {
-			Limit string
-			Mode  Mode
+			Limit   string
+			Mode    Mode
+			Typical int64
 		}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -131,7 +145,7 @@ func ParseApps(data []byte, store Store, opts ...Option) (*Apps, error) {
 		if err != nil {
 			return nil, fmt.Errorf("limit: app %q: %w", name, err)
 		}
-		if apps[name], err = newApp(l, c.Mode); err != nil {
+		if apps[name], err = newApp(l, c.Mode, c.Typical); err != nil {
 			return nil, fmt.Errorf("limit: app %q: %w", name, err)
 		}
 	}

@@ -22,7 +22,7 @@ func TestSimulation(t *testing.T) {
 				t.Errorf("%s: strict cut a call off or broke the limit: %+v", s.name, r)
 			}
 			// One chunk per cut off call can land past the overdraft.
-			if name == "balanced" && r.PeakLevel > quota*11/10+int64(r.Cut*chunk) {
+			if (name == "balanced" || name == "balanced + typical") && r.PeakLevel > quota*11/10+int64(r.Cut*chunk) {
 				t.Errorf("%s: balanced went past its overdraft: %+v", s.name, r)
 			}
 			if again, _ := runCell(nil, "", cell{sc, st, one}, 1); again != r {

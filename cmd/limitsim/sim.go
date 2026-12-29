@@ -33,6 +33,7 @@ type request struct {
 // scenario is a kind of traffic.
 type scenario struct {
 	name, about string
+	typical     int64 // average units per call
 	traffic     func(r *rand.Rand) []request
 }
 
@@ -69,17 +70,17 @@ func bursts(r *rand.Rand, n int, every time.Duration, low, high int64) []request
 }
 
 var scenarios = []scenario{
-	{"steady", "5 calls a minute, about 1,000 units each: half the limit",
+	{"steady", "5 calls a minute, about 1,000 units each: half the limit", 1000,
 		func(r *rand.Rand) []request { return arrivals(r, 5, 800, 0) }},
-	{"short bursts", "10 calls at once every 2 minutes, 100-300 units each: a fifth of the limit",
+	{"short bursts", "10 calls at once every 2 minutes, 100-300 units each: a fifth of the limit", 200,
 		func(r *rand.Rand) []request { return bursts(r, 10, 2*time.Minute, 100, 300) }},
-	{"long answers", "4 calls at once every 2 minutes, 3,000-3,900 units each: more than the limit at once",
+	{"long answers", "4 calls at once every 2 minutes, 3,000-3,900 units each: more than the limit at once", 3450,
 		func(r *rand.Rand) []request { return bursts(r, 4, 2*time.Minute, 3000, 3900) }},
-	{"long burst", "8 calls at once every 4 minutes, 3,000-3,900 units each: nearly 3 times the limit at once",
+	{"long burst", "8 calls at once every 4 minutes, 3,000-3,900 units each: nearly 3 times the limit at once", 3450,
 		func(r *rand.Rand) []request { return bursts(r, 8, 4*time.Minute, 3000, 3900) }},
-	{"overload", "20 calls a minute, about 1,000 units each: twice the limit",
+	{"overload", "20 calls a minute, about 1,000 units each: twice the limit", 1000,
 		func(r *rand.Rand) []request { return arrivals(r, 20, 800, 0) }},
-	{"crashes", "steady, but 30% of workers die midway and never report back",
+	{"crashes", "steady, but 30% of workers die midway and never report back", 1000,
 		func(r *rand.Rand) []request { return arrivals(r, 5, 800, 0.3) }},
 }
 
@@ -96,8 +97,8 @@ type server interface {
 // modeServer is a server using one of the limiter's modes.
 type modeServer struct{ apps *limit.Apps }
 
-func newModeServer(mode string, store limit.Store, now func() time.Time) (server, error) {
-	cfg := fmt.Sprintf("apps: {app: {limit: %d/min, mode: %s}}", quota, mode)
+func newModeServer(mode string, typical int64, store limit.Store, now func() time.Time) (server, error) {
+	cfg := fmt.Sprintf("apps: {app: {limit: %d/min, mode: %s, typical: %d}}", quota, mode, typical)
 	apps, err := limit.ParseApps([]byte(cfg), store, limit.WithClock(now))
 	return modeServer{apps}, err
 }
