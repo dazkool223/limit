@@ -42,6 +42,19 @@ func (b *bucket) advance(now time.Time) {
 	b.used, b.carry = 0, 0
 }
 
+// charge adds n used units. n is negative when a call turns out to have used
+// less than it reported, which gives back at most what has not drained.
+func (b *bucket) charge(n int64) {
+	if n >= 0 {
+		b.used = addSaturating(b.used, n)
+		return
+	}
+	b.used += n
+	if b.used <= 0 {
+		b.used, b.carry = 0, 0
+	}
+}
+
 // setLimit applies a changed limit from now on. Call it after advance.
 func (b *bucket) setLimit(l Limit) {
 	if b.limit.Per != l.Per {
@@ -69,8 +82,7 @@ func (b *bucket) available(ceiling int64) int64 {
 	return max(0, ceiling-b.used-b.held)
 }
 
-// deny describes why amount does not fit below ceiling. amount must be at most
-// ceiling.
+// deny describes why amount does not fit below ceiling.
 func (b *bucket) deny(key string, amount, ceiling int64) *DeniedError {
 	e := &DeniedError{Key: key, Limit: b.limit, Used: b.used, Held: b.held, Requested: amount}
 

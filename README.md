@@ -62,7 +62,8 @@ once: `Reserve`, then `Extend` or `ForceExtend`, then `Settle` or `Cancel`.
 | Case | What happens |
 |---|---|
 | Several keys | All are reserved, or none |
-| Worker crashes | The hold is released after the lease's TTL, which each extension restarts |
+| `Record(used)` while running | Those units are charged and start to drain; the rest stays held |
+| Worker crashes | The hold is released after the lease's TTL, which `Extend` and `Record` restart. Recorded units stay charged |
 | `Extend` with no room | Denied; the lease keeps what it had |
 | `ForceExtend` with no room | Uses the limit's `Overdraft`, then is denied |
 | Settle after the lease expired | Charged in full, because the work happened |
@@ -102,12 +103,6 @@ go run ./cmd/limitsim -redis localhost:6379    # and with Redis
 
 It plays the same traffic against every mode and store. See
 [RESULTS.md](RESULTS.md).
-
-## Known limitation
-
-A running call's whole hold counts against the limit until the call ends, even
-units it used a minute ago. Long calls therefore take up more room than they
-really use, and are rejected or cut off sooner than necessary.
 
 ## Test
 

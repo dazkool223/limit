@@ -74,7 +74,8 @@ const (
 type lease struct {
 	id     string
 	claims []Claim
-	amount int64
+	amount int64 // reserved in all
+	used   int64 // charged so far, out of amount
 	ttl    time.Duration
 	state  leaseState
 	actual int64 // valid once settled
@@ -83,6 +84,9 @@ type lease struct {
 	due   time.Time
 	index int // position in the heap
 }
+
+// hold is the part of the reservation that has not been used.
+func (l *lease) hold() int64 { return max(0, l.amount-l.used) }
 
 // Reserve implements Store.
 func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error) {
@@ -123,12 +127,12 @@ func (m *Memory) Reserve(ctx context.Context, req ReserveRequest) (string, error
 }
 
 // Extend implements Store.
-func (m *Memory) Extend(ctx context.Context, leaseID string, total int64, force bool) error {
+func (m *Memory) Extend(ctx context.Context, leaseID string, req ExtendRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if total <= 0 {
-		return fmt.Errorf("limit: total must be positive, got %d", total)
+	if err := req.Validate(); err != nil {
+		return err
 	}
 
 	m.mu.Lock()
@@ -147,22 +151,40 @@ func (m *Memory) Extend(ctx context.Context, leaseID string, total int64, force 
 		return ErrLeaseClosed
 	}
 
-	if extra := total - l.amount; extra > 0 {
-		for _, c := range l.claims {
-			if most := m.bucket(c, now).ceiling(force); total > most {
-				return fmt.Errorf("%w: key %q allows %d, requested a total of %d", ErrTooLarge, c.Key, most, total)
-			}
-		}
-		if denied := m.check(l.claims, extra, now, force); denied != nil {
-			return denied
-		}
-		for _, c := range l.claims {
-			m.buckets[c.Key].held += extra
-		}
-		l.amount = total
+	total, used := max(l.amount, req.Total), max(l.used, req.Used)
+	refused := m.checkExtend(l, total, used, now, req.Force)
+	if refused != nil {
+		total = l.amount
+	}
+	before := l.hold()
+	charge := used - l.used
+	l.amount, l.used = total, used
+	for _, c := range l.claims {
+		b := m.bucket(c, now)
+		b.held += l.hold() - before
+		b.charge(charge)
+	}
+	if refused != nil {
+		return refused
 	}
 	l.due = now.Add(l.ttl)
 	heap.Fix(&m.schedule, l.index)
+	return nil
+}
+
+// checkExtend returns why a lease's reservation cannot be raised to total, or nil.
+func (m *Memory) checkExtend(l *lease, total, used int64, now time.Time, force bool) error {
+	if total == l.amount {
+		return nil
+	}
+	for _, c := range l.claims {
+		if most := m.bucket(c, now).ceiling(force); total-used > most {
+			return fmt.Errorf("%w: key %q allows %d, requested to hold %d", ErrTooLarge, c.Key, most, total-used)
+		}
+	}
+	if denied := m.check(l.claims, total-l.amount, now, force); denied != nil {
+		return denied
+	}
 	return nil
 }
 
@@ -193,9 +215,9 @@ func (m *Memory) Settle(_ context.Context, leaseID string, actual int64) error {
 	for _, c := range l.claims {
 		b := m.bucket(c, now) // before releasing, so a key in use keeps its limit
 		if l.state == leaseOpen {
-			b.held -= l.amount
+			b.held -= l.hold()
 		}
-		b.used = addSaturating(b.used, actual)
+		b.charge(actual - l.used)
 	}
 	l.actual = actual
 	m.finish(l, leaseSettled, now)
@@ -253,7 +275,8 @@ func (m *Memory) bucket(c Claim, now time.Time) *bucket {
 }
 
 // check returns nil if amount more units fit on every claim, or else the denial
-// expected to last longest. amount must be at most each key's ceiling.
+// expected to last longest. A denial's wait is
+// unknown if amount is above the key's ceiling.
 func (m *Memory) check(claims []Claim, amount int64, now time.Time, overdraft bool) *DeniedError {
 	var denied *DeniedError
 	for _, c := range claims {
@@ -268,11 +291,14 @@ func (m *Memory) check(claims []Claim, amount int64, now time.Time, overdraft bo
 	return denied
 }
 
-// release gives back an open lease's hold. Its buckets exist, because a bucket
-// with a hold is never swept.
+// release gives back an open lease's hold. A bucket with a hold is never swept,
+// so if there is something to release, the buckets exist.
 func (m *Memory) release(l *lease) {
+	if l.hold() == 0 {
+		return
+	}
 	for _, c := range l.claims {
-		m.buckets[c.Key].held -= l.amount
+		m.buckets[c.Key].held -= l.hold()
 	}
 }
 

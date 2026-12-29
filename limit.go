@@ -117,7 +117,8 @@ type Lease struct {
 // ID identifies the lease within its store.
 func (l *Lease) ID() string { return l.id }
 
-// Reserved is the lease's current hold: the estimate plus any extensions.
+// Reserved is what the lease has reserved in all: the estimate plus any
+// extensions, including units already used.
 func (l *Lease) Reserved() int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -129,14 +130,14 @@ func (l *Lease) Reserved() int64 {
 //
 // If there is no room the error is a *DeniedError and the lease is unchanged.
 // The caller can then stop the work and settle, or call ForceExtend to finish it.
-func (l *Lease) Extend(n int64) error { return l.extend(n, false) }
+func (l *Lease) Extend(n int64) error { return l.extend(n, 0, false) }
 
 // ForceExtend is Extend with access to each key's Overdraft. Going past Max
 // blocks new work on the key until enough usage has drained. It is denied once
 // the overdraft is used up too.
-func (l *Lease) ForceExtend(n int64) error { return l.extend(n, true) }
+func (l *Lease) ForceExtend(n int64) error { return l.extend(n, 0, true) }
 
-func (l *Lease) extend(n int64, force bool) error {
+func (l *Lease) extend(n, used int64, force bool) error {
 	if n <= 0 {
 		return fmt.Errorf("limit: extension must be positive, got %d", n)
 	}
@@ -146,23 +147,26 @@ func (l *Lease) extend(n int64, force bool) error {
 		return errors.New("limit: extension overflows the reservation")
 	}
 	total := l.reserved + n
-	if err := l.store.Extend(l.ctx, l.id, total, force); err != nil {
+	if err := l.store.Extend(l.ctx, l.id, ExtendRequest{Total: total, Used: used, Force: force}); err != nil {
 		return err
 	}
 	l.reserved = total
 	return nil
 }
 
-// Renew restarts the lease's TTL without changing the hold.
-func (l *Lease) Renew() error {
+// Record reports how many units the work has used so far, in total, and restarts
+// the lease's TTL. Recorded units start to drain at once instead of when the
+// lease ends, so long work should call it every few seconds. They stay charged
+// if the lease is cancelled or expires.
+func (l *Lease) Record(used int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.store.Extend(l.ctx, l.id, l.reserved, false)
+	return l.store.Extend(l.ctx, l.id, ExtendRequest{Total: l.reserved, Used: used})
 }
 
 // Settle replaces the hold with the actual cost. See Store.Settle.
 func (l *Lease) Settle(actual int64) error { return l.store.Settle(l.ctx, l.id, actual) }
 
-// Cancel releases the hold without charging. It does nothing after Settle, so
+// Cancel releases the hold without charging more than was recorded. It does nothing after Settle, so
 // it is safe to defer. See Store.Cancel.
 func (l *Lease) Cancel() error { return l.store.Cancel(l.ctx, l.id) }

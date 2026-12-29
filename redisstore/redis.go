@@ -89,18 +89,21 @@ func (s *Store) Reserve(ctx context.Context, req limit.ReserveRequest) (string, 
 		}
 		args = append(args, c.Key, c.Limit.Max, int64(c.Limit.Per), over)
 	}
-	if _, err := s.run(ctx, "reserve", 0, args...); err != nil {
+	if _, err := s.run(ctx, "reserve", args...); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
 // Extend implements limit.Store.
-func (s *Store) Extend(ctx context.Context, leaseID string, total int64, force bool) error {
-	if total <= 0 || total > maxUnits {
-		return fmt.Errorf("limit: total must be between 1 and %d, got %d", int64(maxUnits), total)
+func (s *Store) Extend(ctx context.Context, leaseID string, req limit.ExtendRequest) error {
+	if err := req.Validate(); err != nil {
+		return err
 	}
-	_, err := s.run(ctx, "extend", total, leaseID, total, force)
+	if req.Total > maxUnits {
+		return fmt.Errorf("limit: cannot reserve %d units: the most Redis can count exactly is %d", req.Total, int64(maxUnits))
+	}
+	_, err := s.run(ctx, "extend", leaseID, req.Total, min(req.Used, maxUnits), req.Force)
 	return err
 }
 
@@ -109,20 +112,20 @@ func (s *Store) Settle(ctx context.Context, leaseID string, actual int64) error 
 	if actual < 0 {
 		return fmt.Errorf("limit: actual cost must not be negative, got %d", actual)
 	}
-	_, err := s.run(ctx, "settle", 0, leaseID, min(actual, maxUnits))
+	_, err := s.run(ctx, "settle", leaseID, min(actual, maxUnits))
 	return err
 }
 
 // Cancel implements limit.Store.
 func (s *Store) Cancel(ctx context.Context, leaseID string) error {
-	_, err := s.run(ctx, "cancel", 0, leaseID)
+	_, err := s.run(ctx, "cancel", leaseID)
 	return err
 }
 
 // Usage reports a key's settled usage that has not drained yet, and the amount
 // held by running leases.
 func (s *Store) Usage(ctx context.Context, key string) (used, held int64, err error) {
-	reply, err := s.run(ctx, "usage", 0, key)
+	reply, err := s.run(ctx, "usage", key)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -133,9 +136,8 @@ func (s *Store) Usage(ctx context.Context, key string) (used, held int64, err er
 	return n[0], n[1], nil
 }
 
-// run executes one operation and turns its reply into an error. requested is
-// only used to describe an amount that is too large.
-func (s *Store) run(ctx context.Context, op string, requested int64, args ...any) ([]string, error) {
+// run executes one operation and turns its reply into an error.
+func (s *Store) run(ctx context.Context, op string, args ...any) ([]string, error) {
 	now := ""
 	if s.cfg.Now != nil {
 		now = strconv.FormatInt(s.cfg.Now().UnixMicro(), 10)
@@ -159,8 +161,8 @@ func (s *Store) run(ctx context.Context, op string, requested int64, args ...any
 	case "closed":
 		return nil, limit.ErrLeaseClosed
 	case "toolarge":
-		if len(reply) == 3 {
-			return nil, fmt.Errorf("%w: key %q allows %s, requested a total of %d", limit.ErrTooLarge, reply[1], reply[2], requested)
+		if len(reply) == 4 {
+			return nil, fmt.Errorf("%w: key %q allows %s, requested to hold %s", limit.ErrTooLarge, reply[1], reply[2], reply[3])
 		}
 	case "denied":
 		if len(reply) != 10 {
