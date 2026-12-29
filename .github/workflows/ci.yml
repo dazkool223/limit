@@ -24,6 +24,7 @@ jobs:
       - run: go test -race -count=1 ./...
         env:
           REDIS_ADDR: localhost:6379
+          LIMIT_REDIS_ADDR: localhost:6379
 
   # The load test exits non-zero if the shared limit leaks.
   outage:

@@ -9,7 +9,8 @@ down:
 test:      ## unit tests with the race detector, against a throwaway Redis
 	@id=$$(docker run -d --rm -p 127.0.0.1::6379 redis:8-alpine) && \
 	trap "docker stop $$id >/dev/null" EXIT && \
-	REDIS_ADDR=$$(docker port $$id 6379) go test -race -count=1 ./...
+	addr=$$(docker port $$id 6379) && \
+	REDIS_ADDR=$$addr LIMIT_REDIS_ADDR=$$addr go test -race -count=1 ./...
 
 loadtest:  ## does one limit hold across three instances?
 	docker compose --progress quiet run --rm loadtest

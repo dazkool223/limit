@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/dazkool223/limit/actions/workflows/ci.yml/badge.svg)](https://github.com/dazkool223/limit/actions/workflows/ci.yml)
 
+This repo holds two rate limiters. The one below is a service that limits requests. The other is a [Go library](LIBRARY.md) for LLM calls and other work whose cost is only known afterwards.
+
 A rate limiter in Go, Redis and Lua. Three app instances share one limit, and the limit still holds when Redis dies.
 
 ![A terminal running ./demo.sh. Three instances together allow 100 requests per second while Redis is killed and restarted.](docs/demo.gif)
