@@ -3,6 +3,8 @@
 A Go rate limiter for LLM calls and other work whose cost is only known once it
 has finished.
 
+[DESIGN.md](DESIGN.md) explains how it works and why.
+
 ## Configure
 
 Each app needs a limit. The mode is optional.
