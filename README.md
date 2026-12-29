@@ -79,7 +79,39 @@ produced.
 Used units drain continuously at `Max` per `Per`. As with any token bucket, an
 idle key can spend `Max` at once, so usage in one period can be higher than `Max`.
 
-## Status
+## Stores
 
-The in-memory store works within a single process. Planned next: a Redis store
-for sharing limits between servers, and a simulator to tune the shares above.
+`limit.NewMemory` works within one process. To share limits between servers,
+swap in Redis and change nothing else:
+
+```go
+client := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
+apps, err := limit.LoadApps("limits.yaml", redisstore.New(client, redisstore.Config{}))
+```
+
+Both make the same decisions. If Redis cannot be reached, calls return its error,
+which is not a `DeniedError`, so you can choose whether to let work through. Any
+other backend can be added by implementing `limit.Store`.
+
+## Simulator
+
+```sh
+go run ./cmd/limitsim                          # in memory
+go run ./cmd/limitsim -redis localhost:6379    # and with Redis
+```
+
+It plays the same traffic against every mode and store. See
+[RESULTS.md](RESULTS.md).
+
+## Known limitation
+
+A running call's whole hold counts against the limit until the call ends, even
+units it used a minute ago. Long calls therefore take up more room than they
+really use, and are rejected or cut off sooner than necessary.
+
+## Test
+
+```sh
+go test ./...
+LIMIT_REDIS_ADDR=localhost:6379 go test ./...  # includes the Redis tests
+```
