@@ -102,8 +102,11 @@ func TestMatchesMemory(t *testing.T) {
 					switch {
 					case n < 7:
 						op = "extend"
-						total, force := 1+r.Int63n(9000), r.Intn(2) == 0
-						em, er = mem.Extend(ctx, p.m, total, force), red.Extend(ctx, p.r, total, force)
+						x := limit.ExtendRequest{Total: 1 + r.Int63n(9000), Force: r.Intn(2) == 0}
+						if r.Intn(3) > 0 {
+							x.Used = r.Int63n(x.Total * 5 / 4) // sometimes past what was reserved
+						}
+						em, er = mem.Extend(ctx, p.m, x), red.Extend(ctx, p.r, x)
 					case n < 9:
 						op = "settle"
 						actual := []int64{0, 100, r.Int63n(6000)}[r.Intn(3)]
@@ -218,7 +221,7 @@ func TestRepeatedReserveHoldsOnce(t *testing.T) {
 	client, prefix := newClient(t)
 	s := New(client, Config{Prefix: prefix})
 	for i := 0; i < 2; i++ { // as the client library does after a lost reply
-		_, err := s.run(ctx, "reserve", 0, "same-id", 40, micros(time.Minute), "k", 100, int64(time.Hour), 0)
+		_, err := s.run(ctx, "reserve", "same-id", 40, micros(time.Minute), "k", 100, int64(time.Hour), 0)
 		noErr(t, err)
 	}
 	if _, held, err := s.Usage(ctx, "k"); err != nil || held != 40 {

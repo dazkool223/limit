@@ -16,9 +16,9 @@ Limit: 10000 units a minute on one key. Each row covers 10 runs of 30m0s.
 
 | Mode | Finished | Rejected | False rejects | Cut off | Wasted | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|---|---|
-| strict | 64% | 36% | 36% | 0% | 0% | 3254 | 0% | 59% |
-| balanced | 100% | 0% | 0% | 0% | 0% | 5019 | 40% | 137% |
-| finish | 100% | 0% | 0% | 0% | 0% | 5019 | 40% | 137% |
+| strict | 69% | 31% | 31% | 0% | 0% | 3508 | 1% | 77% |
+| balanced | 100% | 0% | 0% | 0% | 0% | 5036 | 40% | 137% |
+| finish | 100% | 0% | 0% | 0% | 0% | 5036 | 40% | 137% |
 | count after | 100% | 0% | 0% | 0% | 0% | 5036 | 40% | 137% |
 
 ### short bursts
@@ -39,8 +39,8 @@ Limit: 10000 units a minute on one key. Each row covers 10 runs of 30m0s.
 | Mode | Finished | Rejected | False rejects | Cut off | Wasted | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|---|---|
 | strict | 50% | 50% | 12% | 0% | 0% | 3443 | 0% | 60% |
-| balanced | 50% | 0% | 0% | 50% | 42% | 3443 | 18% | 110% |
-| finish | 99% | 1% | 0% | 0% | 0% | 6795 | 25% | 120% |
+| balanced | 100% | 0% | 0% | 0% | 0% | 6886 | 25% | 120% |
+| finish | 100% | 0% | 0% | 0% | 0% | 6886 | 25% | 120% |
 | count after | 100% | 0% | 0% | 0% | 0% | 6886 | 25% | 120% |
 
 ### long burst
@@ -50,7 +50,7 @@ Limit: 10000 units a minute on one key. Each row covers 10 runs of 30m0s.
 | Mode | Finished | Rejected | False rejects | Cut off | Wasted | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|---|---|
 | strict | 25% | 75% | 18% | 0% | 0% | 1841 | 0% | 60% |
-| balanced | 34% | 0% | 0% | 66% | 45% | 2502 | 62% | 156% |
+| balanced | 38% | 0% | 0% | 62% | 47% | 2763 | 85% | 181% |
 | finish | 100% | 0% | 0% | 0% | 0% | 7352 | 164% | 240% |
 | count after | 100% | 0% | 0% | 0% | 0% | 7352 | 164% | 240% |
 
@@ -60,9 +60,9 @@ Limit: 10000 units a minute on one key. Each row covers 10 runs of 30m0s.
 
 | Mode | Finished | Rejected | False rejects | Cut off | Wasted | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|---|---|
-| strict | 25% | 75% | 75% | 0% | 0% | 4922 | 0% | 60% |
-| balanced | 51% | 49% | 39% | 0% | 0% | 10157 | 71% | 157% |
-| finish | 51% | 49% | 39% | 0% | 0% | 10168 | 72% | 157% |
+| strict | 28% | 72% | 72% | 0% | 0% | 5546 | 2% | 82% |
+| balanced | 51% | 49% | 16% | 0% | 0% | 10238 | 86% | 182% |
+| finish | 51% | 49% | 16% | 0% | 0% | 10259 | 90% | 182% |
 | count after | 52% | 48% | 7% | 0% | 0% | 10338 | 265% | 314% |
 
 ### crashes
@@ -71,27 +71,27 @@ steady, but 30% of workers die midway and never report back.
 
 | Mode | Finished | Rejected | False rejects | Cut off | Wasted | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|---|---|
-| strict | 22% | 66% | 66% | 0% | 0% | 1130 | 0% | 55% |
-| balanced | 64% | 8% | 8% | 0% | 0% | 3442 | 15% | 105% |
-| finish | 64% | 8% | 8% | 0% | 0% | 3448 | 15% | 105% |
+| strict | 23% | 65% | 65% | 0% | 0% | 1152 | 1% | 63% |
+| balanced | 70% | 0% | 0% | 0% | 0% | 3772 | 40% | 136% |
+| finish | 70% | 0% | 0% | 0% | 0% | 3772 | 40% | 136% |
 | count after | 70% | 0% | 0% | 0% | 0% | 3772 | 40% | 136% |
 
 ## Stores compared (overload)
 
 | Mode | Store | Finished | Cut off | Useful units/min | Peak | Worst minute |
 |---|---|---|---|---|---|---|
-| strict | memory, 1 server | 25% | 0% | 4922 | 0% | 60% |
-| strict | memory, 3 servers | 55% | 0% | 11118 | 575% | 160% |
-| strict | Redis, 1 server | 25% | 0% | 4922 | 0% | 60% |
-| strict | Redis, 3 servers | 25% | 0% | 4922 | 0% | 60% |
-| balanced | memory, 1 server | 51% | 0% | 10157 | 71% | 157% |
-| balanced | memory, 3 servers | 98% | 0% | 19544 | 3408% | 349% |
-| balanced | Redis, 1 server | 51% | 0% | 10157 | 71% | 157% |
-| balanced | Redis, 3 servers | 51% | 0% | 10157 | 71% | 157% |
-| finish | memory, 1 server | 51% | 0% | 10168 | 72% | 157% |
-| finish | memory, 3 servers | 98% | 0% | 19564 | 3408% | 349% |
-| finish | Redis, 1 server | 51% | 0% | 10168 | 72% | 157% |
-| finish | Redis, 3 servers | 51% | 0% | 10168 | 72% | 157% |
+| strict | memory, 1 server | 28% | 0% | 5546 | 2% | 82% |
+| strict | memory, 3 servers | 60% | 0% | 11983 | 831% | 195% |
+| strict | Redis, 1 server | 28% | 0% | 5546 | 2% | 82% |
+| strict | Redis, 3 servers | 28% | 0% | 5546 | 2% | 82% |
+| balanced | memory, 1 server | 51% | 0% | 10238 | 86% | 182% |
+| balanced | memory, 3 servers | 100% | 0% | 19951 | 3536% | 355% |
+| balanced | Redis, 1 server | 51% | 0% | 10238 | 86% | 182% |
+| balanced | Redis, 3 servers | 51% | 0% | 10238 | 86% | 182% |
+| finish | memory, 1 server | 51% | 0% | 10259 | 90% | 182% |
+| finish | memory, 3 servers | 100% | 0% | 19951 | 3536% | 355% |
+| finish | Redis, 1 server | 51% | 0% | 10259 | 90% | 182% |
+| finish | Redis, 3 servers | 51% | 0% | 10259 | 90% | 182% |
 | count after | memory, 1 server | 52% | 0% | 10338 | 265% | 314% |
 | count after | memory, 3 servers | 100% | 0% | 19989 | 3536% | 355% |
 | count after | Redis, 1 server | 52% | 0% | 10338 | 265% | 314% |
@@ -105,5 +105,5 @@ One operation is Start then Close, on real clocks. Each worker has its own key.
 
 | Store | Median | 99th percentile | Operations/s with 32 workers |
 |---|---|---|---|
-| memory | 1.018µs | 7.777µs | 360677 |
-| Redis | 225.177µs | 307.389µs | 9486 |
+| memory | 1.124µs | 10.997µs | 311957 |
+| Redis | 279.053µs | 442.152µs | 9207 |

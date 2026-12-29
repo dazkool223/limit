@@ -42,9 +42,9 @@ local function drop(b, id)
   end
 end
 
-local function hold(b, id, total, due)
-  b.held = b.held + total - tonumber(redis.call('HGET', b.key, 'l:' .. id) or 0)
-  redis.call('HSET', b.key, 'l:' .. id, int(total))
+local function hold(b, id, amount, due)
+  b.held = b.held + amount - tonumber(redis.call('HGET', b.key, 'l:' .. id) or 0)
+  redis.call('HSET', b.key, 'l:' .. id, int(amount))
   redis.call('ZADD', b.due, num(due), id)
 end
 
@@ -163,7 +163,7 @@ if op == 'reserve' then
   if not denied then
     for _, b in ipairs(buckets) do hold(b, id, amount, now + ttl) end
     redis.call('HSET', lease_key(id), 'n', #claims, unpack(fields))
-    write_lease(id, now + ttl + retention, 'state', 'open', 'amount', int(amount), 'ttl', num(ttl), 'due', num(now + ttl))
+    write_lease(id, now + ttl + retention, 'state', 'open', 'amount', int(amount), 'used', '0', 'ttl', num(ttl), 'due', num(now + ttl))
   end
   save_all(buckets)
   return denied or { 'ok' }
@@ -181,28 +181,35 @@ local l = read_lease(id)
 if not l then return { 'unknown' } end
 
 if op == 'extend' then
-  local total, force = tonumber(ARGV[6]), ARGV[7] == '1'
   if l.expired then return { 'expired' } end
   if l.state ~= 'open' then return { 'closed' } end
-  local held = tonumber(l.amount)
-  local buckets, result = load_all(l.claims), nil
-  if total > held then
+  local amount, charged, force = tonumber(l.amount), tonumber(l.used), ARGV[8] == '1'
+  local total, used = math.max(amount, tonumber(ARGV[6])), math.max(charged, tonumber(ARGV[7]))
+  local buckets, refused = load_all(l.claims), nil
+  if total > amount then
     for _, b in ipairs(buckets) do
-      if total > ceiling(b, force) then
-        result = { 'toolarge', b.name, int(ceiling(b, force)) }
+      if total - used > ceiling(b, force) then
+        refused = { 'toolarge', b.name, int(ceiling(b, force)), int(total - used) }
         break
       end
     end
-    result = result or check(buckets, total - held, force)
+    refused = refused or check(buckets, total - amount, force)
   end
-  if not result then
-    held = math.max(held, total)
-    local due = now + tonumber(l.ttl)
-    for _, b in ipairs(buckets) do hold(b, id, held, due) end
-    write_lease(id, due + retention, 'amount', int(held), 'due', num(due))
+  -- Usage is recorded even if the extension is refused.
+  local due, forget = tonumber(l.due), tonumber(l.forget)
+  if refused then
+    total = amount
+  else
+    due = now + tonumber(l.ttl)
+    forget = due + retention
   end
+  for _, b in ipairs(buckets) do
+    hold(b, id, math.max(0, total - used), due)
+    b.used = b.used + used - charged
+  end
+  write_lease(id, forget, 'amount', int(total), 'used', int(used), 'due', num(due))
   save_all(buckets)
-  return result or { 'ok' }
+  return refused or { 'ok' }
 end
 
 if op == 'settle' then
@@ -212,7 +219,7 @@ if op == 'settle' then
   local buckets = load_all(l.claims)
   for _, b in ipairs(buckets) do
     drop(b, id)
-    b.used = b.used + tonumber(actual)
+    b.used = math.max(0, b.used + tonumber(actual) - tonumber(l.used))
   end
   save_all(buckets)
   write_lease(id, now + retention, 'state', 'settled', 'actual', actual)

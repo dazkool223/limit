@@ -38,9 +38,9 @@ const (
 	// callTTL is how long a call's hold lasts after it was last renewed.
 	callTTL = 2 * time.Minute
 
-	// renewEvery is the least time between renewals, so that a stream of small
-	// Use calls does not turn into a stream of store calls.
-	renewEvery = 10 * time.Second
+	// syncEvery is the least time between routine reports to the store, so that a
+	// stream of small Use calls does not turn into a stream of store calls.
+	syncEvery = 5 * time.Second
 )
 
 // Apps limits calls from several apps, each with its own limit and mode. It is
@@ -176,12 +176,12 @@ func (a *Apps) Start(ctx context.Context, appName, key string) (*Call, error) {
 	if !ok {
 		return nil, fmt.Errorf("limit: unknown app %q", appName)
 	}
-	renewed := a.now()
+	synced := a.now()
 	lease, err := a.limiter.Reserve(ctx, cfg.initial, appName+"/"+key)
 	if err != nil {
 		return nil, err
 	}
-	return &Call{app: cfg, lease: lease, now: a.now, renewed: renewed}, nil
+	return &Call{app: cfg, lease: lease, now: a.now, synced: synced}, nil
 }
 
 // Call is one admitted call. End it with Close or Settle. It is safe for
@@ -191,11 +191,11 @@ type Call struct {
 	lease *Lease
 	now   func() time.Time
 
-	mu      sync.Mutex
-	used    int64
-	renewed time.Time // when the lease's TTL last restarted
-	cut     error     // set once the call has been cut off
-	closed  bool
+	mu     sync.Mutex
+	used   int64
+	synced time.Time // when the store last heard from this call
+	cut    error     // set once the call has been cut off
+	closed bool
 }
 
 // Use records n more units, extending the call's hold when needed. An error
@@ -222,14 +222,14 @@ func (c *Call) Use(n int64) error {
 	var err error
 	now := c.now()
 	if held := c.lease.Reserved(); c.used > held {
-		err = c.lease.ForceExtend(min(max(c.app.step, c.used-held), c.app.perCall-held))
-	} else if now.Sub(c.renewed) >= renewEvery {
-		err = c.lease.Renew() // shows that the call is still running
+		err = c.lease.extend(min(max(c.app.step, c.used-held), c.app.perCall-held), c.used, true)
+	} else if now.Sub(c.synced) >= syncEvery {
+		err = c.lease.Record(c.used)
 	} else {
 		return nil
 	}
 	if err == nil {
-		c.renewed = now
+		c.synced = now
 	}
 	if errors.Is(err, ErrDenied) || errors.Is(err, ErrLeaseExpired) || errors.Is(err, ErrUnknownLease) {
 		c.cut = fmt.Errorf("%w: %w", ErrCutOff, err)

@@ -121,9 +121,9 @@ func TestExtendAfterTheLeaseEnded(t *testing.T) {
 func TestRepeatedStoreExtendIsSafe(t *testing.T) {
 	l, m, _ := setup(t)
 	a := reserve(t, l, 1000, "user:1")
-	noErr(t, m.Extend(ctx, a.ID(), 3000, false))
-	noErr(t, m.Extend(ctx, a.ID(), 3000, false))
-	noErr(t, m.Extend(ctx, a.ID(), 2000, false)) // a delayed earlier call
+	noErr(t, m.Extend(ctx, a.ID(), ExtendRequest{Total: 3000}))
+	noErr(t, m.Extend(ctx, a.ID(), ExtendRequest{Total: 3000}))
+	noErr(t, m.Extend(ctx, a.ID(), ExtendRequest{Total: 2000})) // a delayed earlier call
 	wantUsage(t, m, "user:1", 0, 3000)
 }
 
@@ -161,4 +161,89 @@ func TestConcurrentExtendsNeverOverAdmit(t *testing.T) {
 		t.Errorf("leases hold %d, want 10,000", sum)
 	}
 	wantUsage(t, m, "user:1", 0, 10_000)
+}
+
+func TestRecordedUsageDrainsWhileWorkRuns(t *testing.T) {
+	l, m, clock := setup(t)
+	a := reserve(t, l, 8000, "org:a", "user:1")
+	noErr(t, a.Record(3000))
+	wantUsage(t, m, "user:1", 3000, 5000)
+	noErr(t, a.Record(3000)) // repeated
+	noErr(t, a.Record(1000)) // delayed
+	wantUsage(t, m, "user:1", 3000, 5000)
+
+	clock.advance(12 * time.Second) // drains 2,000
+	wantUsage(t, m, "user:1", 1000, 5000)
+	noErr(t, a.Settle(4000)) // 1,000 more than was recorded
+	wantUsage(t, m, "user:1", 2000, 0)
+	wantUsage(t, m, "org:a", 1000, 0) // drains 3,000 in that time
+}
+
+func TestSettleBelowRecordedUsageGivesBack(t *testing.T) {
+	l, m, clock := setup(t)
+	a := reserve(t, l, 5000, "user:1")
+	noErr(t, a.Record(4000))
+	noErr(t, a.Settle(2500))
+	wantUsage(t, m, "user:1", 2500, 0)
+
+	b := reserve(t, l, 5000, "user:2")
+	noErr(t, b.Record(4000))
+	clock.advance(18 * time.Second) // 1,000 left
+	noErr(t, b.Settle(0))
+	wantUsage(t, m, "user:2", 0, 0)
+}
+
+func TestRecordedUsageSurvivesCancelAndCrash(t *testing.T) {
+	l, m, clock := setup(t)
+	a := reserve(t, l, 5000, "org:a", "user:1")
+	noErr(t, a.Record(2000))
+	noErr(t, a.Cancel())
+	wantUsage(t, m, "user:1", 2000, 0)
+
+	b := reserve(t, l, 8000, "user:2")
+	noErr(t, b.Record(7000))
+	clock.advance(testTTL) // crashed; 5,000 has drained
+	wantUsage(t, m, "user:2", 2000, 0)
+	noErr(t, b.Settle(7500)) // it was only slow
+	wantUsage(t, m, "user:2", 2500, 0)
+}
+
+func TestDeniedExtendStillRecordsUsage(t *testing.T) {
+	l, m, _ := setup(t)
+	a := reserve(t, l, 1000, "user:1")
+	reserve(t, l, 9000, "user:1")
+	if err := m.Extend(ctx, a.ID(), ExtendRequest{Total: 1500, Used: 1100}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("got %v, want ErrDenied", err)
+	}
+	wantUsage(t, m, "user:1", 1100, 9000)
+	noErr(t, a.Settle(1100))
+	wantUsage(t, m, "user:1", 1100, 9000)
+}
+
+// A lease that has used all it reserved holds nothing, so its key can go idle
+// and be dropped while the lease is still open.
+func TestFullyUsedLeaseOnAnIdleKey(t *testing.T) {
+	l, m, clock := setup(t)
+	for _, end := range []func(*Lease) error{
+		func(a *Lease) error { return a.Settle(100) },
+		func(a *Lease) error { return a.Cancel() },
+		func(a *Lease) error { return a.Extend(50) },
+		func(a *Lease) error { clock.advance(testTTL); return nil },
+	} {
+		a := reserve(t, l, 100, "user:1")
+		noErr(t, a.Record(100))
+		clock.advance(time.Second)
+		m.mu.Lock()
+		m.nextSweep = 0
+		m.collect(clock.t)
+		swept := len(m.buckets) == 0
+		m.mu.Unlock()
+		if !swept {
+			t.Fatal("the idle bucket was kept")
+		}
+		noErr(t, end(a))
+		m.Usage("user:1")
+		noErr(t, a.Cancel())
+	}
+	wantUsage(t, m, "user:1", 0, 0)
 }

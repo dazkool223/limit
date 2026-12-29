@@ -67,7 +67,9 @@ func fill(t *testing.T, a *Apps, app string) []*Call {
 func TestBalancedUsesOverdraftThenCutsOff(t *testing.T) {
 	a, m, _ := setupApps(t)
 	calls := fill(t, a, "balanced")
-	wantUsage(t, m, "balanced/k", 0, 10_500) // 3,500 held by each
+	if u, h := m.Usage("balanced/k"); u+h != 10_500 { // 3,500 reserved by each
+		t.Fatalf("used=%d held=%d, want 10,500 in all", u, h)
+	}
 	startDenied(t, a, "balanced")
 
 	noErr(t, calls[0].Use(200)) // takes the last 500
@@ -151,7 +153,7 @@ func TestUseKeepsACallAlive(t *testing.T) {
 			t.Errorf("%s: got %v, want ErrCutOff and ErrLeaseExpired", app, err)
 		}
 		noErr(t, c.Close())
-		wantUsage(t, m, app+"/k", 11, 0)
+		wantUsage(t, m, app+"/k", 1, 0) // the first 10 drained while it ran
 	}
 }
 

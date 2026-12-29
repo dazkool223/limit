@@ -33,21 +33,25 @@ type Store interface {
 	// Reserve holds req.Amount on every claim or on none, and returns a lease ID.
 	Reserve(ctx context.Context, req ReserveRequest) (string, error)
 
-	// Extend raises the lease's hold to total on every key or on none, and
-	// restarts its TTL. A total at or below the current hold only restarts the
-	// TTL, so repeating a call is safe. If force is set, the hold may also use
-	// each limit's Overdraft. A failed Extend changes nothing.
-	Extend(ctx context.Context, leaseID string, total int64, force bool) error
+	// Extend records progress on a lease and raises its reservation, on every key
+	// or on none, then restarts its TTL.
+	//
+	// Units reported as used are charged at once and start to drain; the lease
+	// goes on holding only the rest of its reservation. They are recorded even if
+	// the extension is denied. Both amounts are running totals and never go
+	// down, so repeating a call is safe.
+	Extend(ctx context.Context, leaseID string, req ExtendRequest) error
 
-	// Settle releases the lease's hold and charges actual to each of its keys.
+	// Settle releases the lease's hold and charges actual to each of its keys,
+	// less what Extend has already charged.
 	//
 	// An actual above the reserved amount is charged in full, which can put a
 	// key into debt. A lease that has expired is still charged, because the work
 	// happened. Repeating a Settle with the same cost does nothing and succeeds.
 	Settle(ctx context.Context, leaseID string, actual int64) error
 
-	// Cancel releases the lease's hold without charging. It does nothing if the
-	// lease was already settled or cancelled.
+	// Cancel releases the lease's hold without charging any more. It does nothing
+	// if the lease was already settled or cancelled.
 	Cancel(ctx context.Context, leaseID string) error
 }
 
@@ -62,6 +66,21 @@ type ReserveRequest struct {
 	Claims []Claim
 	Amount int64
 	TTL    time.Duration
+}
+
+// ExtendRequest updates a running lease. See Store.Extend.
+type ExtendRequest struct {
+	Total int64 // units reserved in all, including those used
+	Used  int64 // units used so far
+	Force bool  // whether the increase may use each limit's Overdraft
+}
+
+// Validate reports whether the request is well formed.
+func (r ExtendRequest) Validate() error {
+	if r.Total <= 0 || r.Used < 0 {
+		return fmt.Errorf("limit: invalid extension to a total of %d with %d used", r.Total, r.Used)
+	}
+	return nil
 }
 
 // Validate reports whether the request is well formed and could ever fit. Stores
