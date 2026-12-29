@@ -100,6 +100,18 @@ Tokens leave the shared bucket before they are spent, so the instances still can
 
 A lease is capped so that all instances together hold at most half the burst. With the default settings the cap is 8.
 
+Calls to Redis over the same kind of traffic, with leasing off and with a lease of 8:
+
+| Traffic | Off | Lease of 8 | Fewer calls |
+|---|---|---|---|
+| Many clients, each at half its limit | 14,154 | 1,854 | 87% |
+| One client sending 3,000 requests per second | 44,722 | 7,181 | 84% |
+| One client sending 600 requests per second | 8,916 | 5,637 | 37% |
+
+The limiter's added median latency fell from about 0.20 ms to 0.07 ms. Differences that small vary between runs, so the calls saved are the firmer result. The limit held in every run, including with Redis killed and with Redis frozen for 14 seconds.
+
+These are single runs with everything on one 16-core machine, so do not compare the latency with the graph above.
+
 ## Known limits
 
 - **Each outage lets through extra bursts.** The local buckets start full, and a restarted Redis has forgotten everything, which also means full buckets. That is up to two bursts per outage, plus a short overlap while instances switch back one by one. The load test allows for this when you pass `-outages 1`.
